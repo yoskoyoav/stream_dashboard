@@ -410,6 +410,8 @@ function discover(){
     ls.forEach(function(o){var names=(o.l.fields||[]).map(function(f){return f.name.toLowerCase()});
       Object.keys(sig).forEach(function(k){if(!out[k]&&names.indexOf(sig[k])>=0)out[k]={url:root+"/"+o.id,oid:o.l.objectIdField||"OBJECTID"}})});
     var miss=Object.keys(sig).filter(function(k){return!out[k]});
+    var cap=String(m.capabilities||"")+" "+ls.map(function(o){return o.l.capabilities||""}).join(" ");
+    if(!miss.length&&cap.trim()&&!/query/i.test(cap))throw new Error("לשירות "+(m.serviceDescription?"":"")+root.split("/").slice(-2,-1)[0]+" אין הרשאת שאילתה (Capabilities: "+(m.capabilities||"?")+"). זה כנראה ה-view להגשה בלבד (_form). יש להזין את פריט ה-Feature layer של המקור, בלי _form");
     if(miss.length)throw new Error("לא נמצאו בשירות: "+miss.join(", "));
     return jget(CFG.polygons,{f:"json"}).then(function(pl){out.polygons={url:CFG.polygons,oid:pl.objectIdField||"OBJECTID"};LAYERS=out;return out});
   })});
