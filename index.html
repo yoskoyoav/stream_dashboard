@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800&display=swap">
 <style>
 /* Layout: one-screen control room. Teal header band, KPI strip with sparklines, dark map (both sites stacked) beside the attention queue, compact chart strip. Detail and data model live on their own tabs. */
-:root{
+:root{direction:rtl;
   --bg:#e8f0ef; --surface:#ffffff; --surface2:#f3f7f6; --ink:#10201f; --ink2:#43585a; --mute:#66787a;
   --line:#d5e1df; --grid:#e8eeed; --accent:#1c5cab; --accent-soft:#e3edfa;
   --hdr:#0e3b47; --hdr2:#175c70; --hdrink:#f2fbfa;
@@ -390,10 +390,19 @@ function jget(url,params){
   var q=Object.keys(params).map(function(k){return k+"="+encodeURIComponent(params[k])}).join("&");
   return fetch(url+(url.indexOf("?")>0?"&":"?")+q).then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.json()}).then(function(j){if(j.error)throw new Error((j.error.message||"שגיאת שירות")+(j.error.code?" ("+j.error.code+")":""));return j});
 }
+function resolveService(){
+  var s=String(CFG.service).trim(),m=s.match(/[?&#]id=([0-9a-f]{32})/i)||s.match(/^([0-9a-f]{32})$/i);
+  if(!/FeatureServer/i.test(s)&&m){
+    var base=/^https?:/i.test(s)?s.split(/\/(home|sharing)\//)[0].replace(/\/+$/,""):"https://www.arcgis.com";
+    return jget(base+"/sharing/rest/content/items/"+m[1],{f:"json"}).then(function(it){
+      if(!it.url||!/FeatureServer/i.test(it.url))throw new Error("הפריט הוא מסוג "+(it.type||"?")+" ולא שירות ישויות. יש להזין את פריט ה-Feature layer של הנתונים");
+      return it.url.replace(/\/\d+$/,"").replace(/\/+$/,"")});
+  }
+  return Promise.resolve(s.replace(/\/\d+$/,"").replace(/\/+$/,""));
+}
 function discover(){
   if(LAYERS)return Promise.resolve(LAYERS);
-  var root=CFG.service.replace(/\/+$/,"");
-  return jget(root,{f:"json"}).then(function(m){
+  return resolveService().then(function(root){return jget(root,{f:"json"}).then(function(m){return[root,m]})}).then(function(rm){var root=rm[0],m=rm[1];return Promise.resolve(m).then(function(m){
     var ids=(m.layers||[]).concat(m.tables||[]).map(function(x){return x.id});
     return Promise.all(ids.map(function(id){return jget(root+"/"+id,{f:"json"}).then(function(l){return{id:id,l:l}})}));
   }).then(function(ls){
@@ -403,7 +412,7 @@ function discover(){
     var miss=Object.keys(sig).filter(function(k){return!out[k]});
     if(miss.length)throw new Error("לא נמצאו בשירות: "+miss.join(", "));
     return jget(CFG.polygons,{f:"json"}).then(function(pl){out.polygons={url:CFG.polygons,oid:pl.objectIdField||"OBJECTID"};LAYERS=out;return out});
-  });
+  })});
 }
 function queryAll(L,geom){
   var out=[];
@@ -484,7 +493,7 @@ function boot(){
   if(!CFG.service)return demo();
   LIVE=true;CFG.polygons=CFG.polygons||"https://services7.arcgis.com/Z0U0ULsiGzgmGVPW/arcgis/rest/services/stream_maintenance_poligons/FeatureServer/0";
   loadLive().then(function(D){start(D);$("#tag").textContent=CFG.label||"נתונים חיים";setUpd(true);startTimers()}).catch(function(e){
-    LIVE=false;demo("דמו · החיבור ל-AGOL נכשל").then(function(){$("#upd").textContent="⚠ "+e.message;$("#upd").classList.add("bad")});
+    LIVE=false;demo("דמו · החיבור ל-AGOL נכשל").then(function(){$("#asof").innerHTML='<span class="bad" id="upd"></span> · '+RECS.length+" דיווחים";$("#upd").textContent="⚠ "+e.message;$("#btnRefresh").hidden=true});
   });
 }
 
