@@ -388,7 +388,7 @@ function isoToday(){var d=new Date();return d.getFullYear()+"-"+("0"+(d.getMonth
 function jget(url,params){
   params=params||{};if(CFG.token)params.token=CFG.token;
   var q=Object.keys(params).map(function(k){return k+"="+encodeURIComponent(params[k])}).join("&");
-  return fetch(url+(url.indexOf("?")>0?"&":"?")+q).then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.json()}).then(function(j){if(j.error)throw new Error((j.error.message||"שגיאת שירות")+(j.error.code?" ("+j.error.code+")":""));return j});
+  return fetch(url+(url.indexOf("?")>0?"&":"?")+q).then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.json()}).then(function(j){if(j.error){var d=(j.error.details||[]).join(" | ");throw new Error(url.split("/").slice(-3).join("/")+" → "+(j.error.message||"שגיאת שירות")+(j.error.code?" ("+j.error.code+")":"")+(d?" · "+d:""))}return j});
 }
 function resolveService(){
   var s=String(CFG.service).trim(),m=s.match(/[?&#]id=([0-9a-f]{32})/i)||s.match(/^([0-9a-f]{32})$/i);
@@ -415,8 +415,16 @@ function discover(){
   })});
 }
 function queryAll(L,geom){
-  var out=[];
-  function page(off){return jget(L.url+"/query",{f:"json",where:"1=1",outFields:"*",outSR:4326,returnGeometry:geom?"true":"false",geometryPrecision:5,orderByFields:L.oid,resultOffset:off,resultRecordCount:1000}).then(function(j){
+  var out=[],full=true;
+  function params(off){
+    var q={f:"json",where:"1=1",outFields:"*",returnGeometry:geom?"true":"false",resultOffset:off,resultRecordCount:1000};
+    if(geom){q.outSR=4326;q.geometryPrecision=5}
+    if(full)q.orderByFields=L.oid;
+    return q;
+  }
+  function page(off){return jget(L.url+"/query",params(off)).catch(function(e){
+      if(full&&off===0){full=false;return jget(L.url+"/query",params(0))}
+      throw e}).then(function(j){
     var f=j.features||[];out=out.concat(f);return j.exceededTransferLimit&&f.length?page(off+f.length):out})}
   return page(0);
 }
