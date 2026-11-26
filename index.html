@@ -415,18 +415,25 @@ function discover(){
   })});
 }
 function queryAll(L,geom){
-  var out=[],full=true;
+  var out=[],mode=0; // 0: paginated+sorted, 1: paginated, 2: by object ids
   function params(off){
     var q={f:"json",where:"1=1",outFields:"*",returnGeometry:geom?"true":"false",resultOffset:off,resultRecordCount:1000};
     if(geom){q.outSR=4326;q.geometryPrecision=5}
-    if(full)q.orderByFields=L.oid;
+    if(mode===0)q.orderByFields=L.oid;
     return q;
   }
-  function page(off){return jget(L.url+"/query",params(off)).catch(function(e){
-      if(full&&off===0){full=false;return jget(L.url+"/query",params(0))}
-      throw e}).then(function(j){
+  function page(off){return jget(L.url+"/query",params(off)).then(function(j){
     var f=j.features||[];out=out.concat(f);return j.exceededTransferLimit&&f.length?page(off+f.length):out})}
-  return page(0);
+  function byIds(){
+    return jget(L.url+"/query",{f:"json",where:"1=1",returnIdsOnly:"true"}).then(function(j){
+      var ids=j.objectIds||[],chunks=[];for(var i=0;i<ids.length;i+=100)chunks.push(ids.slice(i,i+100));
+      var res=[];
+      return chunks.reduce(function(pr,c){return pr.then(function(){
+        var q={f:"json",objectIds:c.join(","),outFields:"*",returnGeometry:geom?"true":"false"};if(geom)q.outSR=4326;
+        return jget(L.url+"/query",q).then(function(r){res=res.concat(r.features||[])})})},Promise.resolve()).then(function(){return res});
+    });
+  }
+  return page(0).catch(function(){mode=1;out=[];return page(0)}).catch(function(){out=[];return byIds()});
 }
 function loadLive(){
   return discover().then(function(L){
