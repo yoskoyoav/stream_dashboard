@@ -1,0 +1,848 @@
+<!doctype html><html lang="he"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>בקרת תחזוקת נחלים</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800&display=swap">
+<style>
+/* Layout: one-screen control room. Teal header band, KPI strip with sparklines, dark map (both sites stacked) beside the attention queue, compact chart strip. Detail and data model live on their own tabs. */
+:root{
+  --bg:#e8f0ef; --surface:#ffffff; --surface2:#f3f7f6; --ink:#10201f; --ink2:#43585a; --mute:#66787a;
+  --line:#d5e1df; --grid:#e8eeed; --accent:#1c5cab; --accent-soft:#e3edfa;
+  --hdr:#0e3b47; --hdr2:#175c70; --hdrink:#f2fbfa;
+  --s1:#2a78d6; --s2:#eb6834; --s3:#1baf7a; --s4:#eda100;
+  --t0:#d02a60; --t1:#1c5cab; --t3:#0f8f64; --t4:#6250d6;
+  --warn:#fab219; --good:#0ca30c; --crit:#d03b3b;
+  --u-high:#ff3b7f; --u-med:#a78bfa; --u-low:#b4c0cf;
+  --g1:#22b8cf; --g2:#ffd43b; --g3:#ff922b; --g4:#ff5252;
+  --mapbg:#0d1b25; --mapgrid:#16313f; --mapink:#e8f1f5; --mapmute:#8fa7b5;
+  --shadow:0 1px 2px rgba(16,32,31,.06),0 4px 14px rgba(16,32,31,.05);
+  --font:"Heebo",system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0f1514; --surface:#182120; --surface2:#1e2929; --ink:#eaf2f1; --ink2:#b7c6c4; --mute:#8a9b99;
+    --line:#2a3634; --grid:#243030; --accent:#6da7ec; --accent-soft:#1c2a3b;
+    --hdr:#0a2a33; --hdr2:#0f4151;
+    --s1:#3987e5; --s2:#d95926; --s3:#199e70; --s4:#c98500; --t0:#ff6b9a; --t1:#6da7ec; --t3:#35d0a0; --t4:#a699f2;
+    --shadow:none; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0f1514; --surface:#182120; --surface2:#1e2929; --ink:#eaf2f1; --ink2:#b7c6c4; --mute:#8a9b99;
+  --line:#2a3634; --grid:#243030; --accent:#6da7ec; --accent-soft:#1c2a3b;
+  --hdr:#0a2a33; --hdr2:#0f4151;
+  --s1:#3987e5; --s2:#d95926; --s3:#199e70; --s4:#c98500; --t0:#ff6b9a; --t1:#6da7ec; --t3:#35d0a0; --t4:#a699f2;
+  --shadow:none; color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:14px;line-height:1.4;direction:rtl}
+.wrap{min-height:100dvh;display:flex;flex-direction:column;gap:10px;padding-block:12px 16px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));max-width:1920px;margin:0 auto}
+h1{font-size:20px;font-weight:800;margin:0;letter-spacing:-.2px;color:var(--hdrink)}
+h2{font-size:14px;font-weight:700;margin:0}
+a:focus-visible,button:focus-visible,select:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* header */
+.hdr{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;background:linear-gradient(100deg,var(--hdr),var(--hdr2));color:var(--hdrink);border-radius:12px;padding:10px 16px;flex:none}
+.brand{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-inline-end:auto}
+.tag{font-size:11px;font-weight:700;padding:1px 9px;border-radius:10px;background:rgba(255,255,255,.16);color:var(--hdrink)}
+.asof{font-size:12px;opacity:.8}
+.tabs{display:flex;gap:4px}
+.tabs a{padding:5px 13px;font-size:13px;font-weight:600;color:var(--hdrink);text-decoration:none;border-radius:16px;opacity:.78}
+.tabs a:hover{opacity:1;background:rgba(255,255,255,.1)}
+.tabs a[aria-current="page"]{background:#fff;color:var(--hdr);opacity:1}
+.controls{display:flex;gap:8px;align-items:center}
+.controls label{font-size:12px;display:flex;align-items:center;gap:6px;opacity:.95}
+select{font:inherit;font-size:13px;color:var(--hdrink);background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.28);border-radius:8px;padding:4px 8px;min-height:30px}
+select option{color:#10201f;background:#fff}
+/* views */
+#viewD{display:flex;flex-direction:column;gap:10px;flex:1;min-height:0}
+.card{background:var(--surface);border-radius:12px;box-shadow:var(--shadow);padding:12px 14px;min-width:0;display:flex;flex-direction:column;min-height:0}
+.card-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:8px;flex:none}
+.card-h .note{font-size:12px;color:var(--mute)}
+/* KPIs */
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);flex:none;background:var(--surface);border-radius:12px;box-shadow:var(--shadow)}
+.kpi{padding:10px 16px 8px;min-width:0;border-inline-start:1px solid var(--line);position:relative}
+.kpi:first-child{border-inline-start:0}
+.kpi .l{font-size:12px;color:var(--mute);font-weight:600}
+.kpi .v{font-size:32px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+.kpi .v small{font-size:13px;font-weight:600;color:var(--ink2);margin-inline-start:4px;letter-spacing:0}
+.kpi .d{font-size:12px;color:var(--ink2)}
+.kpi svg.sp{position:absolute;inset-inline-end:14px;top:14px;width:84px;height:30px;overflow:visible}
+/* main row */
+.mainrow{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:10px;flex:1;min-height:0}
+.mapcard{position:relative;display:flex;gap:10px;background:var(--mapbg);border-radius:12px;padding:8px;min-height:0;min-width:0;box-shadow:var(--shadow)}
+.mapstack{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;gap:8px}
+.mp{position:relative;flex:none;border-radius:8px;overflow:hidden;background:#0a1620;border:1px solid #1a3646}
+.mp svg{display:block;width:100%;height:auto;direction:ltr;background:var(--mapbg)}
+.mp svg text{font-family:var(--font)}
+.mphead{position:absolute;top:8px;inset-inline-start:10px;display:flex;align-items:center;gap:8px;pointer-events:none;color:var(--mapink);font-size:12px}
+.mphead b{font-size:14px;font-weight:800}
+.mphead .chip{background:rgba(255,255,255,.1);border-radius:10px;padding:1px 8px;white-space:nowrap}
+.mphead .chip.bad{background:rgba(255,82,82,.22);color:#ffb4b4}
+.mphead button{pointer-events:auto;font:inherit;font-size:12px;color:var(--mapink);background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.3);border-radius:10px;padding:1px 10px;cursor:pointer}
+.mphead button:hover{background:rgba(255,255,255,.26)}
+.mapcard button:focus-visible{outline-color:#fff}
+.lg{width:172px;flex:none;color:var(--mapink);font-size:12px;display:flex;flex-direction:column;gap:12px;overflow:auto;padding:4px 2px}
+.lg h3{font-size:11px;font-weight:700;color:var(--mapmute);margin:0 0 4px;letter-spacing:.3px}
+.lgrow{display:flex;align-items:center;gap:8px;width:100%;background:none;border:0;color:inherit;font:inherit;padding:3px 4px;border-radius:6px;cursor:default;text-align:start}
+button.lgrow{cursor:pointer}
+button.lgrow:hover{background:rgba(255,255,255,.08)}
+button.lgrow[aria-pressed="false"]{opacity:.38}
+.lgrow .n{margin-inline-start:auto;font-variant-numeric:tabular-nums;font-weight:700}
+.sw{width:22px;height:9px;border-radius:3px;flex:none}
+.sw.hatch{background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.7) 0 2px,transparent 2px 5px)}
+.dia{width:11px;height:11px;transform:rotate(45deg);border:1.5px solid #fff;border-radius:2px;flex:none;margin:0 3px}
+.dot{width:10px;height:10px;border-radius:50%;background:#fff;border:2px solid #0d1b25;box-shadow:0 0 0 1px #fff;flex:none;margin:0 3px}
+.pop{position:absolute;inset-inline-start:18px;bottom:18px;width:310px;max-height:calc(100% - 36px);overflow:auto;background:var(--surface);color:var(--ink);border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.45);padding:12px 14px;z-index:5}
+.pop h3{font-size:14px;margin:0 28px 4px 0;font-weight:700}
+.pop .x{position:absolute;inset-inline-end:8px;top:8px;width:26px;height:26px;border-radius:50%;border:0;background:var(--surface2);color:var(--ink2);cursor:pointer;font-size:15px;line-height:1}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;font-size:13px;margin:6px 0 0}
+.kv dt{color:var(--mute)} .kv dd{margin:0}
+.side{display:flex;flex-direction:column;gap:10px;min-height:0}
+.side .sq{flex:1;min-height:0}
+.queue{display:flex;flex-direction:column;gap:5px;overflow:auto;margin:0;padding:0 2px 0 0;list-style:none;flex:1;min-height:0}
+.qi{border:1px solid var(--line);border-radius:9px;padding:7px 10px;cursor:pointer;background:var(--surface);text-align:start;font:inherit;color:inherit;width:100%;display:block}
+.qi:hover,.qi.hl{border-color:var(--accent);background:var(--accent-soft)}
+.qi .r1{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.qi .r1 b{white-space:nowrap}
+.qi .r2{font-size:12px;color:var(--ink2);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.late{color:var(--t0);font-weight:700}
+.pill{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;padding:0 8px;border-radius:10px;border:1px solid var(--line);white-space:nowrap}
+.pill i{font-style:normal;font-size:10px}
+.pill.high i{color:var(--u-high)} .pill.medium i{color:var(--u-med)} .pill.low i{color:var(--u-low)}
+.pill.high{border-color:var(--u-high)}
+.stale{display:flex;flex-direction:column;gap:2px;flex:none}
+.sti{display:flex;align-items:center;gap:8px;padding:4px 6px;border-radius:8px;cursor:pointer;background:none;border:0;font:inherit;color:inherit;text-align:start;width:100%}
+.sti:hover{background:var(--surface2)}
+.sti .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sti .sm{color:var(--mute);font-size:12px}
+.dchip{font-size:12px;font-weight:700;padding:0 8px;border-radius:10px;color:#10201f;white-space:nowrap}
+/* strip */
+.strip{display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:10px;flex:none;height:clamp(150px,21vh,212px)}
+.strip .chart{flex:1;min-height:0;overflow:hidden}
+.strip .card-h h2{white-space:nowrap}
+.devl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.legendrow{display:flex;flex-wrap:wrap;gap:2px 10px;font-size:11px;color:var(--ink2)}
+.legendrow span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:2px;margin-inline-end:5px;background:var(--c)}
+.chart{width:100%;position:relative}
+.chart svg{display:block;overflow:visible;direction:ltr}
+.chart text{font-family:var(--font);fill:var(--ink2);font-size:12px}
+.chart .val{fill:var(--ink);font-weight:700;font-variant-numeric:tabular-nums}
+.chart .axis{stroke:var(--line)} .chart .gl{stroke:var(--grid)}
+.big{font-size:34px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.adh{display:flex;gap:2px;height:22px;margin:8px 0 6px}
+.adh div{border-radius:5px;min-width:2px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#10201f}
+.adh .y{background:var(--good);color:#fff} .adh .p{background:var(--warn)} .adh .n{background:var(--crit);color:#fff}
+.adhl{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:12px;color:var(--ink2)} .adhl b{color:var(--ink)}
+.devl{font-size:12px;color:var(--ink2);margin-top:8px;border-top:1px solid var(--grid);padding-top:6px}
+.devl b{color:var(--ink);font-weight:600}
+/* detail tab */
+#viewDet:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-content:start}
+#viewDet .span2{grid-column:1/-1}
+.tw{overflow-x:auto}
+.tw.tall{max-height:520px;overflow-y:auto}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+th{font-weight:600;color:var(--mute);font-size:12px;text-align:start;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap;background:var(--surface);position:sticky;top:0}
+td{padding:7px 8px;border-bottom:1px solid var(--grid);vertical-align:top}
+tr:last-child td{border-bottom:0}
+td.n,th.n{text-align:end}
+.rec{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.rec::before{content:"";width:12px;height:8px;border-radius:2px;background:var(--c)}
+.sm{color:var(--mute);font-size:12px}
+.dev{margin:0;padding:0;list-style:none;font-size:13px;display:flex;flex-direction:column;gap:6px}
+.dev li{border-top:1px solid var(--grid);padding-top:6px} .dev li:first-child{border-top:0;padding-top:0}
+.dev small{color:var(--mute);display:block}
+#tip{position:fixed;z-index:50;pointer-events:none;background:#0b1418;color:#eef6f8;font-size:12px;line-height:1.4;padding:6px 9px;border-radius:6px;max-width:280px;display:none;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+.loading{padding:80px 0;text-align:center;color:var(--mute)}
+/* svg bits */
+@keyframes pulse{0%{transform:scale(.6);opacity:.85}100%{transform:scale(2.7);opacity:0}}
+.pulse{transform-box:fill-box;transform-origin:center;animation:pulse 1.9s ease-out infinite}
+.hlring{opacity:0;transition:opacity .1s}
+.hl .hlring{opacity:1}
+@media (prefers-reduced-motion:reduce){.pulse{animation:none;opacity:.3}}
+/* model tab */
+.mgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:12px}
+.tbl{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--surface2)}
+.tbl h3{margin:0 0 2px;font-size:14px}
+.tbl .k{font-size:12px;color:var(--mute);margin-bottom:6px}
+.tbl ul{margin:0;padding-inline-start:18px;font-size:13px;color:var(--ink2)}
+.tbl code,.mcard code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;background:var(--surface2);border:1px solid var(--line);border-radius:4px;padding:0 4px;direction:ltr;unicode-bidi:isolate}
+.mcard{margin-bottom:10px}
+.mcard h2{margin-bottom:8px;font-size:15px}
+.fnd{display:flex;flex-direction:column;margin:0;padding:0;list-style:none}
+.fnd li{display:grid;grid-template-columns:64px 1fr;gap:10px;padding:9px 0;border-top:1px solid var(--grid)}
+.fnd li:first-child{border-top:0}
+.sev{font-size:11px;font-weight:700;border-radius:10px;padding:1px 0;text-align:center;height:20px;border:1px solid var(--line)}
+.sev.hi{border-color:var(--t0);color:var(--t0)} .sev.md{border-color:var(--s2)} .sev.lo{color:var(--mute)}
+.fnd b{font-weight:600} .fnd p{margin:2px 0 0;color:var(--ink2);font-size:13px}
+.rel{font-size:13px;color:var(--ink2);margin:0 0 10px}
+.dq{margin:0;padding:0;list-style:none;font-size:13px}
+.dq li{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid var(--grid)}
+.dq li:first-child{border-top:0}
+/* one-screen mode: wide and tall enough, otherwise a normal scrolling page */
+@media (min-width:1100px) and (min-height:620px){
+  .wrap.fit{height:100dvh;min-height:0;overflow:hidden}
+  .wrap.fit .mp{flex:var(--grow) 1 0;min-height:0}
+  .wrap.fit .mp svg{position:absolute;inset:0;width:100%;height:100%}
+}
+@media (max-width:1099px),(max-height:619px){
+  .mainrow{grid-template-columns:minmax(0,1fr)}
+  .strip{grid-template-columns:repeat(2,minmax(0,1fr));height:auto}
+  .strip .chart{min-height:150px}
+  .queue{max-height:340px}
+}
+@media (max-width:900px){
+  .kpis{grid-template-columns:repeat(3,1fr)}
+  .kpi:nth-child(3n+1){border-inline-start:0}
+  .kpi{border-top:1px solid var(--line)}
+  .kpi:nth-child(-n+3){border-top:0}
+  #viewDet,.mgrid{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:700px){
+  .mapcard{flex-direction:column}
+  .lg{width:auto;flex-direction:row;flex-wrap:wrap;gap:6px 16px}
+  .strip{grid-template-columns:minmax(0,1fr)}
+  .kpis{grid-template-columns:repeat(2,1fr)}
+  .kpi:nth-child(n){border-inline-start:1px solid var(--line);border-top:1px solid var(--line)}
+  .kpi:nth-child(odd){border-inline-start:0}
+  .kpi:nth-child(-n+2){border-top:0}
+  .pop{inset-inline-start:8px;inset-inline-end:8px;width:auto}
+  h1{font-size:18px}
+}
+</style></head><body>
+
+<div class="wrap fit" id="wrap">
+  <header class="hdr">
+    <div class="brand"><h1>בקרת תחזוקת נחלים</h1><span class="tag">תמונת מצב · דמו</span><span class="asof" id="asof"></span></div>
+    <nav class="tabs" aria-label="תצוגות">
+      <a href="#dashboard" id="tabD">לוח בקרה</a>
+      <a href="#details" id="tabT">פירוט</a>
+      <a href="#model" id="tabM">מבנה הנתונים</a>
+    </nav>
+    <div class="controls">
+      <label for="fPeriod">תקופה
+        <select id="fPeriod"><option value="30">30 ימים</option><option value="90" selected>90 ימים</option><option value="180">180 ימים</option></select>
+      </label>
+      <label for="fSite">אתר
+        <select id="fSite"><option value="all">כל האתרים</option></select>
+      </label>
+    </div>
+  </header>
+
+  <div class="loading" id="loading">טוען את תמונת המצב…</div>
+
+  <main id="viewD" hidden>
+    <section class="kpis" id="kpis" aria-label="מדדים עיקריים"></section>
+    <section class="mainrow">
+      <div class="mapcard" id="mapcard">
+        <div class="mapstack" id="mapstack"></div>
+        <aside class="lg" id="legend" aria-label="מקרא"></aside>
+        <div class="pop" id="pop" hidden></div>
+      </div>
+      <div class="side">
+        <div class="card sq">
+          <div class="card-h"><h2>דורש טיפול</h2><span class="note" id="qNote"></span></div>
+          <ul class="queue" id="queue"></ul>
+        </div>
+        <div class="card">
+          <div class="card-h"><h2>מקטעים שלא טופלו</h2><span class="note">הזמן הארוך ביותר</span></div>
+          <div class="stale" id="stale"></div>
+        </div>
+      </div>
+    </section>
+    <section class="strip">
+      <div class="card">
+        <div class="card-h"><h2>פעולות שבוצעו לפי חודש</h2><div class="legendrow" id="monthLegend"></div></div>
+        <div class="chart" id="chMonth"></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h2>ביצוע מול תוכנית</h2><span class="note" id="adhNote"></span></div>
+        <div id="adh"></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h2>מינים פולשים שטופלו</h2></div>
+        <div class="chart" id="chSpecies"></div>
+      </div>
+    </section>
+  </main>
+
+  <main id="viewDet" hidden>
+    <div class="card span2"><div class="card-h"><h2>מקטעים: מתי טופלו לאחרונה</h2><span class="note">ממוין לפי הזמן שעבר</span></div><div class="tw tall"><table id="segTable"></table></div></div>
+    <div class="card"><div class="card-h"><h2>שעות עבודה לפי מקטע</h2></div><div class="chart" id="chHours"></div></div>
+    <div class="card"><div class="card-h"><h2>מינים פולשים שטופלו</h2></div><div class="chart" id="chSpecies2"></div></div>
+    <div class="card"><div class="card-h"><h2>המשך טיפול נדרש</h2><span class="note">דווח בטופס, ללא ביצוע מאוחר יותר באותו מקטע</span></div><div class="tw"><table id="fuTable"></table></div></div>
+    <div class="card"><div class="card-h"><h2>חריגות מהתוכנית</h2></div><ul class="dev" id="dev"></ul></div>
+  </main>
+
+<main id="viewM" hidden>
+    <div class="card mcard" style="margin-bottom:12px">
+      <h2>איך הנתונים נוצרים מהטופס</h2>
+      <p class="rel">Survey123 מפרסם שכבת נקודות אחת ושלוש טבלאות בת שמחוברות אליה בקשר אחד לרבים (<code>globalid</code> ← <code>parentglobalid</code>). כל מילוי של הטופס מוסיף שורה אחת בשכבה הראשית ושורה לכל חזרה בריפיטים.</p>
+      <div class="mgrid">
+        <div class="tbl"><h3>דיווח (שכבת נקודות)</h3><div class="k">שורה אחת לכל שליחת טופס</div>
+          <ul><li>זיהוי: <code>process_type</code> (reporting / action), <code>task_status</code>, <code>parent_task_id</code>, <code>report_date</code></li>
+          <li>מקום: <code>task_location</code>, <code>stream_section</code>, <code>segment_desc</code>, <code>subcategory</code>, <code>stream_side</code>, <code>site_name</code></li>
+          <li>משימה (reporting): <code>task_urgency</code>, <code>task_due_date</code>, <code>executor_name</code>, <code>equipment_required</code>, <code>expertise_required</code></li>
+          <li>ביצוע (action): <code>total_workers</code>, <code>total_hours</code>, <code>exec_area_dunams</code>, <code>according_to_plan</code>, <code>exec_needs_followup</code> + תאריך ואחראי</li>
+          <li>תמונות לפני/אחרי כקבצים מצורפים</li></ul></div>
+        <div class="tbl"><h3>פעולות <code>repeat_task_br</code></h3><div class="k">שורה לכל פעולה בדיווח</div>
+          <ul><li><code>action_types</code>: צמחיה / פולשים / הגנת הצומח / אחר</li>
+          <li><code>veg_maint_types</code>, <code>other_maint_details</code>, <code>pest_typs</code></li>
+          <li>חומרים וכמויות כטקסט חופשי</li></ul></div>
+        <div class="tbl"><h3>מינים פולשים <code>repeat_invasive_br</code></h3><div class="k">שורה לכל מין שטופל</div>
+          <ul><li><code>invasive_species</code>, <code>species_life_stage</code> (בחירה מרובה)</li>
+          <li><code>invasive_treatments</code> (בחירה מרובה)</li></ul></div>
+        <div class="tbl"><h3>עובדים <code>exec_workers_repeatb</code></h3><div class="k">שורה לכל עובד</div>
+          <ul><li><code>exec_work_hours</code></li>
+          <li>אין שם או זיהוי עובד, רק שעות</li></ul></div>
+      </div>
+      <p class="rel"><b>מעגל חיי משימה:</b> דיווח מסוג reporting נוצר עם <code>task_status=open</code>. ביצוע שמדווח בהמשך אליו (<code>process_after_report=yes</code>) נשמר כרשומה חדשה מסוג action עם <code>parent_task_id</code>. בלוח הבקרה משימה נחשבת פתוחה כל עוד אין רשומת ביצוע שמצביעה עליה.</p>
+    </div>
+
+    <div class="card mcard" style="margin-bottom:12px">
+      <h2>בדיקות על הנתונים שיוצאו מהשכבה</h2>
+      <ul class="dq" id="dq"></ul>
+    </div>
+
+    <div class="card mcard" style="margin-bottom:12px">
+      <h2>ממצאים מניתוח המבנה</h2>
+      <ul class="fnd">
+        <li><span class="sev hi">משפיע</span><div><b>מספר מקטע אינו ייחודי בין אתרים</b><p><code>segment_id</code> חוזר בשני האתרים, ולכן <code>stream_section</code> לבדו לא מזהה מקטע. בלוח הבקרה מקטע מזוהה לפי האתר והמספר יחד, והאתר נקבע לפי הנקודה שנופלת בפוליגון. מומלץ להוסיף לטופס שדה שנשלף מהפוליגון באותו <code>pulldata("@layer")</code> עם <code>attributes.site_name</code>. שדה <code>site_name</code> הקיים מגיע מטבלת המדווחים ולא מהמקום.</p></div></li>
+        <li><span class="sev hi">משפיע</span><div><b>פורמט מזהה האב</b><p><code>parent_task_id</code> נשמר באותיות גדולות, בעוד <code>globalid</code> של הדיווח מוחזר באותיות קטנות. השוואה ישירה בין השניים נכשלת, ולכן בסקריפט הסגירה ובביטויי Arcade צריך להמיר את שני הצדדים לאותה צורה.</p></div></li>
+        <li><span class="sev hi">משפיע</span><div><b>שדות סיכום נשמרים כטקסט</b><p><code>total_hours</code>, <code>total_workers</code> ו-<code>totalTasks</code> הם שדות calculate בלי <code>bind::esri:fieldType</code>, ולכן Survey123 יוצר אותם כטקסט. בדשבורד אי אפשר לסכם אותם ישירות (הסכום יוצא שרשור של מחרוזות). מוסיפים <code>esriFieldTypeDouble</code> או <code>esriFieldTypeInteger</code>, כמו שכבר נעשה ב-<code>task_lon</code> ו-<code>task_lat</code>. בלוח זה הערכים הומרו למספרים לפני הטעינה.</p></div></li>
+        <li><span class="sev hi">משפיע</span><div><b>אין סגירה אוטומטית של משימה</b><p>רשומת הדיווח המקורית נשארת <code>open</code> גם אחרי ביצוע. צריך כלל אוטומציה (ArcGIS Notebook, Power Automate או Webhook) שמעדכן סטטוס ותאריך סגירה, או חישוב כמו כאן.</p></div></li>
+        <li><span class="sev hi">משפיע</span><div><b><code>parent_task_id</code> לא מוגדר חובה</b><p>השדה מוסתר וקריא בלבד, ובקישור "דווח על פעולה נוספת" הוא לא מועבר. בחירה ב"כן" ב"בהמשך לדיווח משימה" ללא מזהה יוצרת ביצוע שלא מתחבר לשום משימה. מומלץ constraint של חובה כשהתשובה "כן".</p></div></li>
+        <li><span class="sev hi">משפיע</span><div><b>ביצוע בהמשך למשימה לא מתעד פעולות</b><p>כש-<code>process_after_report=yes</code> ריפיט הפעולות מוסתר, ולכן סוגי הפעולות נלקחים מהמשימה המקורית. אם בפועל בוצע משהו אחר, אין לזה תיעוד.</p></div></li>
+        <li><span class="sev hi">משפיע</span><div><b>שעות ושטח ברמת הדיווח ולא ברמת פעולה</b><p>דיווח עם כמה פעולות מחזיק ערך אחד של שעות ודונמים. אי אפשר לדעת כמה שעות הלכו על ריסוס לעומת כיסוח, ולכן שעות מוצגות לפי מקטע ולא לפי סוג פעולה.</p></div></li>
+        <li><span class="sev md">מומלץ</span><div><b><code>report_date</code> הוא מועד השליחה</b><p>בדיווח בדיעבד יש פער מתאריך הביצוע. שדה תאריך ביצוע ישפר את הדיוק בגרפי הזמן.</p></div></li>
+        <li><span class="sev md">מומלץ</span><div><b>מועד יעד קיים רק לדחיפות נמוכה</b><p>ל"דחוף" ול"בינוני" הלוח מחשב יום ושבוע מהדיווח. עדיף שדה calculate בטופס כדי שהחישוב יהיה זהה בכל מקום.</p></div></li>
+        <li><span class="sev md">מומלץ</span><div><b>בקרת כיסוי אמיתית דורשת טבלת תוכנית</b><p>"בוצע לפי תוכנית" הוא דיווח עצמי. כדי לשאול "אילו מקטעים פיגרו בתוכנית" צריך טבלה של מקטע × פעולה × תדירות מתוכננת.</p></div></li>
+        <li><span class="sev md">תקינות</span><div><b>תנאי <code>equipment_other</code> שבור בבחירה מרובה</b><p>התנאי <code>${equipment_required}='other'</code> על select_multiple לא יתקיים כשנבחר יותר מציוד אחד. להחליף ב-<code>selected(${equipment_required}, 'other')</code>.</p></div></li>
+        <li><span class="sev md">תקינות</span><div><b>כמות מים מהמיכלית וחומרי ההדברה הם טקסט חופשי</b><p><code>amount_tank_irrigat_water</code> צריך להיות decimal עם יחידה, וחומרי ההדברה רשימת בחירה עם כמות או ריכוז, אחרת אי אפשר לסכם אותם.</p></div></li>
+        <li><span class="sev md">תקינות</span><div><b>בחירה מרובה נשמרת כמחרוזת עם פסיקים</b><p>סוגי טיפול, ציוד ושלבי חיים דורשים פיצול (Arcade או טבלת עזר) לפני ספירה בדשבורד.</p></div></li>
+        <li><span class="sev md">תקינות</span><div><b>נקודה מחוץ לפוליגון</b><p>אם המיקום לא נופל בפוליגון, שדות המקטע נשארים ריקים והדיווח לא ייכלל בשום מקטע. כדאי הודעת שגיאה או חובה על <code>stream_section</code>.</p></div></li>
+        <li><span class="sev lo">ניקיון</span><div><b>רשימות בחירה שלא בשימוש</b><p><code>stream_sections</code>, <code>field_action</code>, <code>planed_action</code>, <code>pest_cut_*</code>, <code>eruptive_*</code>, <code>uprooting_types</code>, <code>inva_cut_and_remove</code>.</p></div></li>
+        <li><span class="sev lo">פרטיות</span><div><b>מספר טלפון נשמר בשכבה</b><p>כדאי להחריג את <code>reporter_phone</code> מהתצוגה ולהשאיר את שם המדווח בלבד. הנתונים בלוח זה יוצאו בלי הטלפון.</p></div></li>
+      </ul>
+    </div>
+
+    <div class="card mcard">
+      <h2>מה כל רכיב בלוח הבקרה מחשב</h2>
+      <div class="tw"><table>
+        <tr><th>רכיב</th><th>מקור</th><th>חישוב</th></tr>
+        <tr><td>משימות פתוחות</td><td>שכבה ראשית</td><td>רשומות reporting שאין רשומת action עם <code>parent_task_id</code> שלהן. באיחור לפי תאריך יעד, או יום (דחוף) ושבוע (בינוני) מהדיווח.</td></tr>
+        <tr><td>פעולות שבוצעו לפי חודש</td><td>שכבה ← פעולות</td><td>ספירת שורות בריפיט הפעולות ברשומות action. ביצוע בהמשך למשימה יורש את הפעולות מהמשימה.</td></tr>
+        <tr><td>שעות ודונמים</td><td>שכבה ראשית</td><td><code>total_hours</code> ו-<code>exec_area_dunams</code> של רשומות action, מקובצים לפי מקטע.</td></tr>
+        <tr><td>מינים פולשים</td><td>שכבה ← מינים</td><td>ספירת שורות לפי <code>invasive_species</code>.</td></tr>
+        <tr><td>טיפול אחרון במקטע</td><td>שכבה ראשית</td><td>הפרש ימים מ-<code>report_date</code> האחרון של action באותו מקטע ואתר.</td></tr>
+        <tr><td>המשך טיפול</td><td>שכבה ראשית</td><td><code>exec_needs_followup=yes</code> ואין ביצוע מאוחר יותר באותו מקטע.</td></tr>
+      </table></div>
+      <p class="rel" style="margin-top:10px">הנתונים הם תמונת מצב מהעותק של השכבה. כדי לרענן, מריצים שוב את תא הייצוא ומעלים קובץ חדש. הגרסה החיה תיבנה ב-ArcGIS Dashboards מעל השכבה והטבלאות.</p>
+    </div>
+  </main>
+</div>
+<div id="tip" role="tooltip"></div>
+
+<script>
+(function(){
+"use strict";
+var $=function(s){return document.querySelector(s)};
+var DAY=864e5,TODAY;
+function addDays(d,n){return new Date(d.getTime()+n*DAY)}
+function dd(a,b){return Math.round((a-b)/DAY)}
+function fmt(d){return d.getDate()+"."+(d.getMonth()+1)}
+function fmtY(d){return d.getDate()+"."+(d.getMonth()+1)+"."+String(d.getFullYear()).slice(2)}
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+var NS="http://www.w3.org/2000/svg";
+function el(n,at,par){var e=document.createElementNS(NS,n);for(var k in at)e.setAttribute(k,at[k]);if(par)par.appendChild(e);return e}
+var reduce=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+var ACT={veg:"תחזוקת צמחיה",inv:"טיפול במינים פולשים",pest:"הגנת הצומח",oth:"תחזוקה אחרת"};
+var ACTKEYS=["veg","inv","pest","oth"];
+var MO=["ינו","פבר","מרץ","אפר","מאי","יונ","יול","אוג","ספט","אוק","נוב","דצמ"];
+var BANDS=["עד 30 יום","31–60 יום","61–90 יום","מעל 90 יום","לא טופל"];
+var BCOL=["var(--g1)","var(--g2)","var(--g3)","var(--g4)","var(--g4)"];
+var RECS=[],BYID={},SITES=[],SITEBY={},SEGS=[],SEGBY={},DQ={},booted=false;
+var S={period:90,site:"all",show:{high:true,medium:true,low:true,done:true,img:true},sel:null,selSeg:null,zoom:null};
+
+fetch("data.json").then(function(r){if(!r.ok)throw new Error(r.status);return r.json()}).then(init).catch(function(e){
+  $("#loading").textContent="לא ניתן לטעון את קובץ הנתונים ("+e.message+").";
+});
+
+/* ---------- geometry: local metres, rotated when a site is tall and narrow ---------- */
+var COS=Math.cos(33*Math.PI/180);
+function toE(lon){return (lon-35)*111320*COS}
+function toN(lat){return (lat-32.5)*110570}
+function scr(site,E,N){return site.rot?[N,E]:[E,-N]}
+
+function init(D){
+  var a=D.asof.split("-");TODAY=new Date(+a[0],+a[1]-1,+a[2],12,0,0);
+  D.polygons.forEach(function(p){
+    var s=SITEBY[p.site];
+    if(!s){s=SITEBY[p.site]={name:p.site,short:p.site.replace("תעלות ",""),polys:[],segs:[],e0:1e12,e1:-1e12,n0:1e12,n1:-1e12};SITES.push(s)}
+    s.polys.push(p);
+    p.rings.forEach(function(ring){ring.forEach(function(pt){var E=toE(pt[0]),N=toN(pt[1]);if(E<s.e0)s.e0=E;if(E>s.e1)s.e1=E;if(N<s.n0)s.n0=N;if(N>s.n1)s.n1=N})});
+  });
+  SITES.sort(function(x,y){return(y.e1-y.e0)*(y.n1-y.n0)-(x.e1-x.e0)*(x.n1-x.n0)});
+  SITES.forEach(function(s){
+    s.rot=(s.n1-s.n0)>1.7*(s.e1-s.e0);
+    var bb={x0:1e12,y0:1e12,x1:-1e12,y1:-1e12};
+    s.polys.forEach(function(p){
+      var key=s.name+"|"+p.seg,sg=SEGBY[key];
+      if(!sg){sg={key:key,site:s.name,id:p.seg,desc:p.desc,fn:p.fn,polys:[],bb:{x0:1e12,y0:1e12,x1:-1e12,y1:-1e12}};SEGBY[key]=sg;SEGS.push(sg);s.segs.push(sg)}
+      var d="",pb={x0:1e12,y0:1e12,x1:-1e12,y1:-1e12},pts=[];
+      p.rings.forEach(function(ring){ring.forEach(function(pt,i){
+        var c=scr(s,toE(pt[0]),toN(pt[1]));pts.push(c);
+        d+=(i?"L":"M")+c[0].toFixed(1)+","+c[1].toFixed(1);
+        if(c[0]<pb.x0)pb.x0=c[0];if(c[0]>pb.x1)pb.x1=c[0];if(c[1]<pb.y0)pb.y0=c[1];if(c[1]>pb.y1)pb.y1=c[1];
+      });d+="Z"});
+      var mx=0,my=0;pts.forEach(function(c){mx+=c[0];my+=c[1]});mx/=pts.length;my/=pts.length;
+      var best=pts[0],bd=1e18;pts.forEach(function(c){var q=(c[0]-mx)*(c[0]-mx)+(c[1]-my)*(c[1]-my);if(q<bd){bd=q;best=c}});
+      sg.polys.push({d:d,bb:pb,lab:best,len:pts.length});
+      [sg.bb,bb].forEach(function(t){t.x0=Math.min(t.x0,pb.x0);t.y0=Math.min(t.y0,pb.y0);t.x1=Math.max(t.x1,pb.x1);t.y1=Math.max(t.y1,pb.y1)});
+    });
+    s.bb=bb;
+  });
+  SEGS.sort(function(x,y){return x.site<y.site?-1:x.site>y.site?1:(+x.id)-(+y.id)});
+  D.reports.forEach(function(r){
+    var site=SITEBY[r.site];
+    r.date=new Date(r.date);r.segKey=r.site+"|"+r.seg;
+    var c=scr(site,toE(r.lon),toN(r.lat));r.x=c[0];r.y=c[1];
+    r.workers=r.workers||[];
+    if(r.kind==="reporting"){r.dueSet=r.due!=null;r.due=r.dueSet?new Date(r.due):addDays(r.date,r.urg==="high"?1:7)}
+    if(r.fuDate!=null)r.fuDate=new Date(r.fuDate);
+    RECS.push(r);BYID[r.id]=r;
+  });
+  RECS.slice().sort(function(a,b){return a.date-b.date}).forEach(function(r){
+    if(r.kind!=="action"||!r.parent)return;
+    var p=BYID[r.parent];if(!p)return;
+    p.closures=(p.closures||0)+1;
+    if(!p.closedBy){p.closedBy=r.id;p.closedOn=r.date}
+  });
+  var idSites={};SEGS.forEach(function(s){(idSites[s.id]=idSites[s.id]||{})[s.site]=1});
+  DQ.dupIds=Object.keys(idSites).filter(function(k){return Object.keys(idSites[k]).length>1}).sort(function(a,b){return a-b});
+  DQ.orphans=RECS.filter(function(r){return r.kind==="action"&&r.after==="yes"&&(!r.parent||!BYID[r.parent])}).length;
+  DQ.double=RECS.filter(function(r){return r.closures>1}).length;
+  DQ.noSide=D.polygons.filter(function(p){return !p.side}).length;
+  DQ.noFn=D.polygons.filter(function(p){return !p.fn}).length;
+  DQ.polys=D.polygons.length;DQ.exported=RECS.length;
+  var fs=$("#fSite");SITES.forEach(function(s){var o=document.createElement("option");o.value=s.name;o.textContent=s.name;fs.appendChild(o)});
+  $("#asof").textContent="מ-"+fmtY(TODAY)+" · "+RECS.length+" דיווחים";
+  $("#loading").hidden=true;
+  bind();renderDQ();route();
+}
+
+/* ---------- record helpers ---------- */
+function effActs(r){return r.parent&&BYID[r.parent]?BYID[r.parent].acts:r.acts}
+function effInv(r){return r.parent&&BYID[r.parent]?BYID[r.parent].inv:r.inv}
+function isOpen(r){return r.kind==="reporting"&&!r.closedBy}
+function inScope(r){return S.site==="all"||r.site===S.site}
+function actionsInPeriod(){var from=addDays(TODAY,-S.period);return RECS.filter(function(r){return r.kind==="action"&&inScope(r)&&r.date>=from})}
+function openTasks(){return RECS.filter(function(r){return isOpen(r)&&inScope(r)})}
+function lateDays(r){return dd(TODAY,r.due)}
+function urgLabel(u){return{high:"דחוף",medium:"בינוני",low:"נמוך"}[u]}
+function urgGlyph(u){return{high:"▲",medium:"◆",low:"●"}[u]}
+function urgPill(u){return '<span class="pill '+u+'"><i aria-hidden="true">'+urgGlyph(u)+'</i>'+urgLabel(u)+'</span>'}
+function urgColor(u){return u==="high"?"var(--u-high)":u==="medium"?"var(--u-med)":"var(--u-low)"}
+function dueText(r){var l=lateDays(r);if(l>0)return '<span class="late">באיחור '+l+' ימים</span>';if(l===0)return "יעד היום";return "יעד בעוד "+(-l)+" ימים"}
+function dueTextPlain(r){var l=lateDays(r);return l>0?"באיחור "+l+" ימים":l===0?"יעד היום":"יעד בעוד "+(-l)+" ימים"}
+function segName(r,withSite){return "מקטע "+r.seg+(withSite?" · "+SITEBY[r.site].short:"")}
+function lastTreat(key){var best=null;RECS.forEach(function(r){if(r.kind==="action"&&r.segKey===key&&(!best||r.date>best))best=r.date});return best}
+function bandOf(key){var lt=lastTreat(key);if(!lt)return 4;var d=dd(TODAY,lt);return d>90?3:d>60?2:d>30?1:0}
+function daysOf(key){var lt=lastTreat(key);return lt?dd(TODAY,lt):null}
+function isFit(){return $("#wrap").classList.contains("fit")&&window.matchMedia("(min-width:1100px) and (min-height:620px)").matches}
+
+/* ---------- tooltip ---------- */
+var tip=$("#tip");
+document.addEventListener("pointermove",function(e){
+  var t=e.target.closest&&e.target.closest("[data-tip]");
+  if(!t){tip.style.display="none";return}
+  tip.innerHTML=t.getAttribute("data-tip");tip.style.display="block";
+  var w=tip.offsetWidth,h=tip.offsetHeight,x=e.clientX+12,y=e.clientY+14;
+  if(x+w>window.innerWidth-8)x=e.clientX-w-12;if(y+h>window.innerHeight-8)y=e.clientY-h-12;
+  tip.style.left=Math.max(8,x)+"px";tip.style.top=Math.max(8,y)+"px";
+});
+
+/* ---------- KPIs with sparklines ---------- */
+function weekly(fn){
+  var arr=[0,0,0,0,0,0,0,0,0,0,0,0];
+  RECS.forEach(function(r){if(r.kind!=="action"||!inScope(r))return;var w=Math.floor(dd(TODAY,r.date)/7);if(w>=0&&w<12)arr[11-w]+=fn(r)});
+  return arr;
+}
+function spark(arr,color){
+  var mx=Math.max.apply(null,arr.concat([1])),pts=arr.map(function(v,i){return[i*(84/11),28-(v/mx)*24]});
+  var line=pts.map(function(p,i){return(i?"L":"M")+p[0].toFixed(1)+","+p[1].toFixed(1)}).join("");
+  var last=pts[pts.length-1];
+  return '<svg class="sp" viewBox="0 0 84 30" aria-hidden="true"><path d="'+line+'L84,30L0,30Z" fill="'+color+'" fill-opacity=".16"/><path d="'+line+'" fill="none" stroke="'+color+'" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="'+last[0]+'" cy="'+last[1]+'" r="3" fill="'+color+'"/></svg>';
+}
+function renderKpis(){
+  var a=actionsInPeriod(),o=openTasks();
+  var hrs=0,area=0,yes=0,part=0,no=0,nacts=0;
+  a.forEach(function(r){hrs+=r.hours||0;area+=r.area||0;if(r.plan==="yes")yes++;else if(r.plan==="partial")part++;else no++;nacts+=effActs(r).length});
+  var late=o.filter(function(r){return lateDays(r)>0}).length,hi=o.filter(function(r){return r.urg==="high"}).length;
+  var pct=a.length?Math.round(yes/a.length*100):0;
+  var k=[
+   {l:"משימות פתוחות",v:o.length,c:late?"var(--t0)":"var(--t3)",d:'<span class="'+(late?"late":"")+'">'+late+' באיחור</span> · '+hi+' דחופות'},
+   {l:"דיווחי ביצוע",v:a.length,c:"var(--t1)",d:nacts+" פעולות בודדות",sp:spark(weekly(function(){return 1}),"var(--s1)")},
+   {l:"שעות עבודה",v:Math.round(hrs),c:"var(--t3)",d:a.length?"ממוצע "+(hrs/a.length).toFixed(1)+" לדיווח":"אין נתונים",sp:spark(weekly(function(r){return r.hours||0}),"var(--s3)")},
+   {l:"שטח שטופל",v:Math.round(area),u:"דונם",c:"var(--t4)",d:a.length?"ממוצע "+(area/a.length).toFixed(1)+" לדיווח":"אין נתונים",sp:spark(weekly(function(r){return r.area||0}),"var(--t4)")},
+   {l:"בוצע לפי תוכנית",v:pct,u:"%",c:pct>=70?"var(--t3)":pct>=50?"var(--s4)":"var(--t0)",d:part+" חלקית · "+no+" לא"}
+  ];
+  $("#kpis").innerHTML=k.map(function(x){return '<div class="kpi"><div class="l">'+x.l+'</div><div class="v" style="color:'+x.c+'" data-n="'+x.v+'">'+x.v.toLocaleString("he-IL")+(x.u?'<small>'+x.u+'</small>':'')+'</div><div class="d">'+x.d+'</div>'+(x.sp||"")+'</div>'}).join("");
+  if(!booted&&!reduce){
+    booted=true;
+    document.querySelectorAll(".kpi .v").forEach(function(v){
+      var n=+v.getAttribute("data-n"),u=v.querySelector("small"),t0=performance.now();
+      (function step(t){var p=Math.min(1,(t-t0)/600),e=1-Math.pow(1-p,3),val=Math.round(n*e).toLocaleString("he-IL");
+        v.firstChild.nodeValue=val;if(p<1)requestAnimationFrame(step)})(t0);
+    });
+  }
+}
+
+/* ---------- map ---------- */
+function fitView(bb,pad,minW,asp,maxAsp){
+  var w=Math.max(bb.x1-bb.x0,minW),h=Math.max(bb.y1-bb.y0,minW*.5),cx=(bb.x0+bb.x1)/2,cy=(bb.y0+bb.y1)/2;
+  w*=1+pad*2;h*=1+pad*2;
+  if(asp){if(w/h<asp)w=h*asp;else h=w/asp}
+  else{if(w/h<1.5)w=h*1.5;if(maxAsp&&w/h>maxAsp)h=w/maxAsp}
+  return{x:cx-w/2,y:cy-h/2,w:w,h:h};
+}
+function siteAsp(s){return Math.min(3.2,Math.max(1.5,(s.bb.x1-s.bb.x0)/(s.bb.y1-s.bb.y0)))}
+function visibleSites(){return S.site==="all"?SITES:[SITEBY[S.site]]}
+function drawMap(){
+  var stack=$("#mapstack");stack.innerHTML="";
+  var panels=visibleSites().map(function(site){
+    var mp=document.createElement("div");mp.className="mp";mp.style.setProperty("--grow",(10/siteAsp(site)).toFixed(3));
+    stack.appendChild(mp);return [mp,site];
+  });
+  panels.forEach(function(x){drawPanel(x[0],x[1])});
+}
+
+/* ---------- aerial imagery (Esri World Imagery tiles, optional, fails silently) ---------- */
+var TILE="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/";
+function tx(lon,z){return (lon+180)/360*Math.pow(2,z)}
+function ty(lat,z){var r=lat*Math.PI/180;return (1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*Math.pow(2,z)}
+function xlon(x,z){return x/Math.pow(2,z)*360-180}
+function ylat(y,z){var n=Math.PI-2*Math.PI*y/Math.pow(2,z);return 180/Math.PI*Math.atan(.5*(Math.exp(n)-Math.exp(-n)))}
+function drawTiles(svg,site,vb,k){
+  var E0,E1,N0,N1;
+  if(site.rot){N0=vb.x;N1=vb.x+vb.w;E0=vb.y;E1=vb.y+vb.h}else{E0=vb.x;E1=vb.x+vb.w;N0=-(vb.y+vb.h);N1=-vb.y}
+  var lon0=35+E0/(111320*COS),lon1=35+E1/(111320*COS),lat0=32.5+N0/110570,lat1=32.5+N1/110570;
+  var z=Math.max(8,Math.min(18,Math.ceil(Math.log(156543*Math.cos(33*Math.PI/180)/k)/Math.LN2)));
+  var xa,xb,ya,yb;
+  for(;z>8;z--){xa=Math.floor(tx(lon0,z));xb=Math.floor(tx(lon1,z));ya=Math.floor(ty(lat1,z));yb=Math.floor(ty(lat0,z));if((xb-xa+1)*(yb-ya+1)<=42)break}
+  xa=Math.floor(tx(lon0,z));xb=Math.floor(tx(lon1,z));ya=Math.floor(ty(lat1,z));yb=Math.floor(ty(lat0,z));
+  var g1=el("g",{transform:site.rot?"matrix(0 1 1 0 0 0)":"matrix(1 0 0 1 0 0)","pointer-events":"none"},svg);
+  var g2=el("g",{transform:site.rot?"scale(1 -1)":"translate(0 0)"},g1);
+  for(var X=xa;X<=xb;X++)for(var Y=ya;Y<=yb;Y++){
+    var e0=toE(xlon(X,z)),e1=toE(xlon(X+1,z)),n1=toN(ylat(Y,z)),n0=toN(ylat(Y+1,z));
+    var im=el("image",{href:TILE+z+"/"+Y+"/"+X,x:e0,y:-n1,width:(e1-e0)+k*.6,height:(n1-n0)+k*.6,preserveAspectRatio:"none",opacity:0},g2);
+    im.addEventListener("load",function(){this.setAttribute("opacity",1)});
+    im.addEventListener("error",function(){this.remove()});
+  }
+  el("rect",{x:vb.x,y:vb.y,width:vb.w,height:vb.h,fill:"#0d1b25","fill-opacity":.34,"pointer-events":"none"},svg);
+  var at=el("text",{x:vb.x+8*k,y:vb.y+vb.h-6*k,"font-size":9*k,fill:"#fff","fill-opacity":.7,"pointer-events":"none"},svg);
+  at.textContent="Esri, Maxar, Earthstar Geographics";
+}
+function drawPanel(mp,site){
+  var zoom=S.zoom&&S.zoom.site===site.name?S.zoom:null;
+  var fit=isFit(),cw=mp.clientWidth||700,ch=mp.clientHeight;
+  var asp=fit&&ch>40?cw/ch:null;
+  var vb=zoom?fitView(zoom.bb,.35,520,asp,2.2):fitView(site.bb,.1,0,asp,site.rot?5:2.6);
+  var k=vb.w/cw;
+  var svg=el("svg",{viewBox:[vb.x,vb.y,vb.w,vb.h].map(function(n){return n.toFixed(1)}).join(" "),preserveAspectRatio:"xMidYMid meet",role:"img","aria-label":"מפת "+site.name}, mp);
+  svg.addEventListener("click",function(){if(S.sel||S.selSeg){S.sel=null;S.selSeg=null;renderAll()}});
+  var defs=el("defs",{},svg);
+  var pt=el("pattern",{id:"hatch"+site.short,patternUnits:"userSpaceOnUse",width:6*k,height:6*k,patternTransform:"rotate(45)"},defs);
+  el("line",{x1:0,y1:0,x2:0,y2:6*k,stroke:"#fff","stroke-width":2*k,"stroke-opacity":.7},pt);
+  var pt2=el("pattern",{id:"hatchL"+site.short,patternUnits:"userSpaceOnUse",width:9*k,height:9*k,patternTransform:"rotate(45)"},defs);
+  el("line",{x1:0,y1:0,x2:0,y2:9*k,stroke:"#fff","stroke-width":1.6*k,"stroke-opacity":.38},pt2);
+  if(S.show.img)drawTiles(svg,site,vb,k);
+  // grid
+  var gstep=[100,200,500,1000,2000,5000].filter(function(g){return g/k>=70})[0]||5000;
+  var gg=el("g",{},svg);
+  for(var gx=Math.ceil(vb.x/gstep)*gstep;gx<vb.x+vb.w;gx+=gstep)el("line",{x1:gx,y1:vb.y,x2:gx,y2:vb.y+vb.h,stroke:"var(--mapgrid)","stroke-width":k},gg);
+  for(var gy=Math.ceil(vb.y/gstep)*gstep;gy<vb.y+vb.h;gy+=gstep)el("line",{x1:vb.x,y1:gy,x2:vb.x+vb.w,y2:gy,stroke:"var(--mapgrid)","stroke-width":k},gg);
+  // segments
+  var gs=el("g",{},svg);
+  site.segs.forEach(function(sg){
+    var b=bandOf(sg.key),days=daysOf(sg.key),isSel=S.selSeg===sg.key;
+    var g=el("g",{tabindex:0,role:"button","aria-label":"מקטע "+sg.id+(days==null?", טרם טופל":", טופל לפני "+days+" ימים"),style:"cursor:pointer;outline:none"},gs);
+    sg.polys.forEach(function(pp){
+      el("path",{d:pp.d,fill:BCOL[b],"fill-rule":"evenodd",stroke:isSel?"#fff":BCOL[b],"stroke-width":(isSel?3.2:2.4)*k,"stroke-linejoin":"round","fill-opacity":.95},g);
+      if(b>=3)el("path",{d:pp.d,fill:"url(#"+(b===4?"hatch":"hatchL")+site.short+")","fill-rule":"evenodd","pointer-events":"none"},g);
+    });
+    g.setAttribute("data-tip","<b>מקטע "+sg.id+"</b> · "+esc(site.name)+"<br>"+esc(sg.desc)+"<br>יעד תפקוד: "+esc(sg.fn||"לא מוגדר")+"<br>"+(days==null?"טרם טופל":"טיפול אחרון לפני "+days+" ימים"));
+    g.addEventListener("click",function(e){e.stopPropagation();
+      if(S.selSeg===sg.key){S.selSeg=null;S.zoom=null}else{S.selSeg=sg.key;S.zoom={site:site.name,bb:sg.bb}}
+      S.sel=null;renderAll()});
+    g.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();g.dispatchEvent(new Event("click"))}});
+  });
+  site.segs.forEach(function(sg){
+    var big=sg.polys.slice().sort(function(a,b){return b.len-a.len})[0];
+    var t=el("text",{x:big.lab[0],y:big.lab[1]-7*k,"text-anchor":"middle","font-size":12.5*k,"font-weight":800,fill:"#fff",stroke:"#0d1b25","stroke-width":3.6*k,"paint-order":"stroke","pointer-events":"none"},svg);
+    t.textContent=sg.id;
+  });
+  // markers
+  var from=addDays(TODAY,-S.period),items=[];
+  if(S.show.done)RECS.forEach(function(r){if(r.kind==="action"&&r.site===site.name&&r.date>=from)items.push({r:r,t:"done"})});
+  RECS.forEach(function(r){if(isOpen(r)&&r.site===site.name&&S.show[r.urg])items.push({r:r,t:"open"})});
+  var cell=17*k,buckets={};
+  items.forEach(function(it){
+    var sel=S.sel===it.r.id,key=it.t+":"+Math.floor(it.r.x/cell)+":"+Math.floor(it.r.y/cell);
+    if(sel)key="sel:"+it.r.id;
+    (buckets[key]=buckets[key]||[]).push(it);
+  });
+  var gp=el("g",{},svg),order={done:0,open:1};
+  Object.keys(buckets).map(function(k2){return buckets[k2]}).sort(function(a,b){return order[a[0].t]-order[b[0].t]}).forEach(function(list){
+    var mx=0,my=0;list.forEach(function(it){mx+=it.r.x;my+=it.r.y});mx/=list.length;my/=list.length;
+    if(list.length===1)drawSingle(gp,list[0],k);else drawCluster(gp,list,mx,my,k);
+  });
+  // scale bar + north
+  var nice=[20,50,100,200,500,1000,2000,5000],L=nice[0];nice.forEach(function(n){if(n/k<=120)L=n});
+  var bx=vb.x+vb.w-(L/1)-14*k,by=vb.y+vb.h-12*k;
+  el("path",{d:"M"+bx+","+(by-5*k)+"V"+by+"H"+(bx+L)+"V"+(by-5*k),fill:"none",stroke:"var(--mapmute)","stroke-width":1.6*k},svg);
+  var st=el("text",{x:bx+L/2,y:by-8*k,"text-anchor":"middle","font-size":11*k,fill:"var(--mapmute)"},svg);st.textContent=L>=1000?(L/1000)+" ק״מ":L+" מ׳";
+  var ng=el("g",{transform:"translate("+(vb.x+vb.w-24*k)+" "+(vb.y+26*k)+") rotate("+(site.rot?90:0)+") scale("+k+")"},svg);
+  el("path",{d:"M0,-13L5.5,6L0,2.5L-5.5,6Z",fill:"var(--mapmute)"},ng);
+  // overlay header
+  var open=RECS.filter(function(r){return isOpen(r)&&r.site===site.name}).length;
+  var stale=site.segs.filter(function(sg){return bandOf(sg.key)>=3}).length;
+  var h=document.createElement("div");h.className="mphead";
+  h.innerHTML='<b>'+esc(site.name)+'</b><span class="chip">'+open+' פתוחות</span>'+(stale?'<span class="chip bad">'+stale+' מקטעים ללא טיפול</span>':'');
+  if(zoom){var rb=document.createElement("button");rb.type="button";rb.textContent="↺ כל האתר";rb.addEventListener("click",function(e){e.stopPropagation();S.zoom=null;S.selSeg=null;S.sel=null;renderAll()});h.appendChild(rb)}
+  mp.appendChild(h);
+}
+function drawSingle(par,it,k){
+  var r=it.r,sel=S.sel===r.id;
+  var g=el("g",{"data-id":r.id,style:"cursor:pointer;outline:none",tabindex:0,role:"button","aria-label":(it.t==="open"?"משימה פתוחה ":"ביצוע ")+fmt(r.date)+" מקטע "+r.seg},par);
+  el("circle",{cx:r.x,cy:r.y,r:14*k,fill:"transparent"},g);
+  el("circle",{class:"hlring",cx:r.x,cy:r.y,r:15*k,fill:"none",stroke:"#fff","stroke-width":2*k,"stroke-dasharray":(4*k)+" "+(3*k)},g);
+  if(it.t==="open"){
+    var late=lateDays(r)>0&&r.urg!=="low";
+    if(late)el("circle",{class:"pulse",cx:r.x,cy:r.y,r:9*k,fill:urgColor(r.urg)},g);
+    var s=13*k;
+    el("rect",{x:r.x-s/2,y:r.y-s/2,width:s,height:s,rx:2*k,transform:"rotate(45 "+r.x+" "+r.y+")",fill:urgColor(r.urg),stroke:"#fff","stroke-width":(sel?3.2:2.2)*k},g);
+    g.setAttribute("data-tip","<b>משימה פתוחה</b> · "+urgLabel(r.urg)+"<br>"+fmt(r.date)+" · מקטע "+r.seg+"<br>"+esc(r.desc)+"<br>"+dueTextPlain(r));
+  }else{
+    el("circle",{cx:r.x,cy:r.y,r:(sel?7:5.5)*k,fill:"#fff",stroke:"#0d1b25","stroke-width":1.6*k},g);
+    g.setAttribute("data-tip","<b>ביצוע</b> · "+fmt(r.date)+"<br>מקטע "+r.seg+" · "+(r.hours||0)+" שעות");
+  }
+  g.addEventListener("click",function(e){e.stopPropagation();S.sel=r.id;S.selSeg=null;S.zoom={site:r.site,bb:SEGBY[r.segKey].bb};renderAll()});
+  g.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();g.dispatchEvent(new Event("click"))}});
+  g.addEventListener("mouseenter",function(){var q=document.querySelector('.qi[data-id="'+r.id+'"]');if(q){q.classList.add("hl");q.scrollIntoView({block:"nearest"})}});
+  g.addEventListener("mouseleave",function(){var q=document.querySelector('.qi[data-id="'+r.id+'"]');if(q)q.classList.remove("hl")});
+}
+function drawCluster(par,list,x,y,k){
+  var open=list[0].t==="open",worst="low";
+  if(open)list.forEach(function(it){if(it.r.urg==="high")worst="high";else if(it.r.urg==="medium"&&worst!=="high")worst="medium"});
+  var rad=(10+Math.min(5,Math.log(list.length)*2.2))*k;
+  var g=el("g",{style:"cursor:pointer;outline:none",tabindex:0,role:"button","aria-label":list.length+(open?" משימות פתוחות":" ביצועים")+", לחץ להתקרבות"},par);
+  el("circle",{cx:x,cy:y,r:rad,fill:open?urgColor(worst):"#dff1f7",stroke:"#fff","stroke-width":2*k},g);
+  var t=el("text",{x:x,y:y+4.2*k,"text-anchor":"middle","font-size":12*k,"font-weight":800,fill:open?"#10151a":"#0d1b25","pointer-events":"none"},g);t.textContent=list.length;
+  g.setAttribute("data-tip","<b>"+list.length+(open?" משימות פתוחות":" ביצועים")+"</b><br>לחץ להתקרבות");
+  g.addEventListener("click",function(e){
+    e.stopPropagation();
+    var bb={x0:1e12,y0:1e12,x1:-1e12,y1:-1e12};
+    list.forEach(function(it){bb.x0=Math.min(bb.x0,it.r.x);bb.x1=Math.max(bb.x1,it.r.x);bb.y0=Math.min(bb.y0,it.r.y);bb.y1=Math.max(bb.y1,it.r.y)});
+    S.zoom={site:list[0].r.site,bb:bb};S.selSeg=null;S.sel=null;renderAll();
+  });
+  g.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();g.dispatchEvent(new Event("click"))}});
+}
+
+/* ---------- legend with counts ---------- */
+function renderLegend(){
+  var open=openTasks(),cnt={high:0,medium:0,low:0};open.forEach(function(r){cnt[r.urg]++});
+  var done=actionsInPeriod().length,bc=[0,0,0,0,0];
+  SEGS.forEach(function(s){if(S.site==="all"||s.site===S.site)bc[bandOf(s.key)]++});
+  function tg(k,sw,label,n){return '<button type="button" class="lgrow" data-k="'+k+'" aria-pressed="'+(S.show[k]?"true":"false")+'">'+sw+'<span>'+label+'</span><span class="n">'+n+'</span></button>'}
+  $("#legend").innerHTML=
+   '<div><h3>משימות פתוחות</h3>'+
+    tg("high",'<i class="dia" style="background:var(--u-high)"></i>',"דחוף",cnt.high)+
+    tg("medium",'<i class="dia" style="background:var(--u-med)"></i>',"בינוני",cnt.medium)+
+    tg("low",'<i class="dia" style="background:var(--u-low)"></i>',"נמוך",cnt.low)+'</div>'+
+   '<div><h3>ביצועים ב-'+S.period+' ימים</h3>'+tg("done",'<i class="dot"></i>',"פעולה שבוצעה",done)+tg("img",'<i class="sw" style="background:linear-gradient(135deg,#2f5d3a,#8a7a4c)"></i>',"תצלום אוויר","")+'</div>'+
+   '<div><h3>זמן מאז טיפול במקטע</h3>'+BANDS.map(function(t,i){return '<div class="lgrow"><i class="sw'+(i===4?" hatch":"")+'" style="background-color:'+BCOL[i]+'"></i><span>'+t+'</span><span class="n">'+bc[i]+'</span></div>'}).join("")+'</div>';
+  $("#legend").querySelectorAll("button.lgrow").forEach(function(b){b.addEventListener("click",function(){var k=b.getAttribute("data-k");S.show[k]=!S.show[k];renderAll()})});
+}
+
+/* ---------- attention queue and stale segments ---------- */
+function renderQueue(){
+  var o=openTasks().slice().sort(function(a,b){return lateDays(b)-lateDays(a)});
+  if(S.selSeg)o=o.filter(function(r){return r.segKey===S.selSeg});
+  var late=o.filter(function(r){return lateDays(r)>0}).length;
+  $("#qNote").innerHTML=o.length+" משימות"+(late?' · <span class="late">'+late+' באיחור</span>':"");
+  $("#queue").innerHTML=o.length?o.map(function(r){
+    return '<li><button class="qi'+(S.sel===r.id?" hl":"")+'" data-id="'+r.id+'"><div class="r1"><b>'+segName(r,S.site==="all")+'</b>'+urgPill(r.urg)+'</div><div class="r2">'+esc(r.desc)+'</div><div class="r2">'+dueText(r)+' · '+esc(r.exec)+'</div></button></li>';
+  }).join(""):'<li style="color:var(--mute)">אין משימות פתוחות.</li>';
+  $("#queue").querySelectorAll(".qi").forEach(function(b){
+    var id=b.getAttribute("data-id");
+    b.addEventListener("click",function(){var r=BYID[id];S.sel=id;S.selSeg=null;S.zoom={site:r.site,bb:SEGBY[r.segKey].bb};renderAll()});
+    b.addEventListener("mouseenter",function(){document.querySelectorAll('#mapstack [data-id="'+id+'"]').forEach(function(n){n.classList.add("hl")})});
+    b.addEventListener("mouseleave",function(){document.querySelectorAll('#mapstack [data-id="'+id+'"]').forEach(function(n){n.classList.remove("hl")})});
+  });
+}
+function renderStale(){
+  var rows=SEGS.filter(function(s){return S.site==="all"||s.site===S.site}).map(function(s){var d=daysOf(s.key);return{s:s,d:d,b:bandOf(s.key)}})
+    .sort(function(x,y){return(y.d==null?9999:y.d)-(x.d==null?9999:x.d)}).slice(0,4);
+  $("#stale").innerHTML=rows.map(function(r,i){
+    return '<button class="sti" data-k="'+r.s.key+'"><span class="nm"><b>'+r.s.id+'</b> <span class="sm">'+esc(r.s.site.replace("תעלות ",""))+' · '+esc(r.s.desc)+'</span></span><span class="dchip" style="background:'+BCOL[r.b]+'">'+(r.d==null?"לא טופל":r.d+" ימים")+'</span></button>';
+  }).join("");
+  $("#stale").querySelectorAll(".sti").forEach(function(b){b.addEventListener("click",function(){
+    var sg=SEGBY[b.getAttribute("data-k")];S.selSeg=sg.key;S.sel=null;S.zoom={site:sg.site,bb:sg.bb};renderAll()})});
+}
+
+/* ---------- selection popover ---------- */
+function actList(r){
+  var ac=effActs(r),iv=effInv(r),out=[];
+  ac.forEach(function(a){
+    if(a.t==="inv"){out.push("<li>"+ACT.inv+(iv.length?"<ul style='margin:2px 0 0;padding-inline-start:16px'>"+iv.map(function(v){return "<li>"+esc(v.sp)+(v.st?" ("+esc(v.st)+")":"")+" · "+esc(v.tr.join(", "))+"</li>"}).join("")+"</ul>":"")+"</li>")}
+    else out.push("<li>"+ACT[a.t]+(a.sub?" · "+esc(a.sub):"")+"</li>");
+  });
+  return out.length?'<ul style="margin:2px 0 0;padding-inline-start:18px">'+out.join("")+"</ul>":'<span class="sm">לא תועדו פעולות</span>';
+}
+function renderPop(){
+  var box=$("#pop"),r=S.sel?BYID[S.sel]:null,html="";
+  if(r){
+    var kv,title;
+    if(r.kind==="reporting"){
+      title=isOpen(r)?"משימה פתוחה":"משימה שנסגרה";
+      kv='<dt>דחיפות</dt><dd>'+urgPill(r.urg)+'</dd><dt>יעד</dt><dd>'+fmtY(r.due)+(isOpen(r)?" · "+dueText(r):"")+'</dd><dt>מבצע</dt><dd>'+esc(r.exec)+'</dd>'+(r.equip.length?'<dt>ציוד</dt><dd>'+esc(r.equip.join(", "))+'</dd>':'')+(r.closedOn?'<dt>נסגרה</dt><dd>'+fmtY(r.closedOn)+'</dd>':'')+'<dt>תיאור</dt><dd>'+esc(r.desc)+'</dd>';
+    }else{
+      title="דיווח ביצוע";var par=r.parent&&BYID[r.parent]?BYID[r.parent]:null,pl={yes:"כן",partial:"חלקית",no:"לא"}[r.plan]||"—";
+      kv='<dt>עובדים</dt><dd>'+r.workers.length+' · '+(r.hours||0)+' שעות</dd><dt>שטח</dt><dd>'+(r.area||0)+' דונם</dd><dt>לפי תוכנית</dt><dd>'+pl+(r.dev?" · "+esc(r.dev):"")+'</dd><dt>המשך</dt><dd>'+(r.fu?esc(r.fuDesc)+(r.fuDate?" · עד "+fmtY(r.fuDate):""):"לא נדרש")+'</dd>'+
+        (par?'<dt>בהמשך ל</dt><dd>'+esc(par.desc)+' · '+fmtY(par.date)+'</dd>':(r.after==="yes"?'<dt>בהמשך ל</dt><dd class="late">לא נמצאה משימה מקושרת</dd>':''));
+    }
+    html='<button class="x" aria-label="סגור">✕</button><h3>'+title+' · '+fmtY(r.date)+'</h3><dl class="kv"><dt>מקום</dt><dd>'+esc(r.site)+' · מקטע '+r.seg+' · '+esc(r.segdesc)+(r.side?' · גדה '+esc(r.side):'')+'</dd><dt>מדווח</dt><dd>'+esc(r.reporter)+'</dd>'+kv+'<dt>'+(r.kind==="reporting"?"פעולות נדרשות":"פעולות")+'</dt><dd>'+actList(r)+'</dd></dl>';
+  }else if(S.selSeg){
+    var s=SEGBY[S.selSeg],lt=lastTreat(s.key),from=addDays(TODAY,-S.period);
+    var a=RECS.filter(function(x){return x.kind==="action"&&x.segKey===s.key&&x.date>=from}),h=0;a.forEach(function(x){h+=x.hours||0});
+    var op=RECS.filter(function(x){return isOpen(x)&&x.segKey===s.key}).length;
+    html='<button class="x" aria-label="סגור">✕</button><h3>מקטע '+s.id+' · '+esc(s.site)+'</h3><dl class="kv"><dt>תיאור</dt><dd>'+esc(s.desc)+'</dd><dt>יעד תפקוד</dt><dd>'+esc(s.fn||"לא מוגדר")+'</dd><dt>טיפול אחרון</dt><dd>'+(lt?fmtY(lt)+" · לפני "+dd(TODAY,lt)+" ימים":"טרם טופל")+'</dd><dt>בתקופה</dt><dd>'+a.length+' ביצועים · '+Math.round(h)+' שעות</dd><dt>משימות פתוחות</dt><dd>'+op+'</dd></dl>';
+  }
+  box.hidden=!html;box.innerHTML=html;
+  var x=box.querySelector(".x");if(x)x.addEventListener("click",function(){S.sel=null;S.selSeg=null;renderAll()});
+}
+
+/* ---------- charts ---------- */
+function niceMax(m){var q=m/4;if(q<=1)return 4;var p=Math.pow(10,Math.floor(Math.log10(q))),f=q/p,st=(f<=1?1:f<=2?2:f<=5?5:10)*p;return st*4}
+var SC=["var(--s1)","var(--s2)","var(--s3)","var(--s4)"];
+function tableHTML(head,rows){return '<table><tr>'+head.map(function(h,i){return '<th'+(i?' class="n"':'')+'>'+h+'</th>'}).join("")+'</tr>'+rows.map(function(r){return '<tr>'+r.map(function(c,i){return '<td'+(i?' class="n"':'')+'>'+c+'</td>'}).join("")+'</tr>'}).join("")+'</table>'}
+function chartMonthly(){
+  var months=[];for(var i=5;i>=0;i--){var d=new Date(TODAY.getFullYear(),TODAY.getMonth()-i,1);months.push({y:d.getFullYear(),m:d.getMonth(),v:[0,0,0,0]})}
+  RECS.forEach(function(r){
+    if(r.kind!=="action"||!inScope(r))return;
+    var mo=months.filter(function(x){return x.y===r.date.getFullYear()&&x.m===r.date.getMonth()})[0];if(!mo)return;
+    effActs(r).forEach(function(a){mo.v[ACTKEYS.indexOf(a.t)]++});
+  });
+  $("#monthLegend").innerHTML=ACTKEYS.map(function(k,i){return '<span style="--c:'+SC[i]+'">'+ACT[k]+'</span>'}).join("");
+  var box=$("#chMonth"),W=Math.max(260,box.clientWidth),H=Math.max(100,box.clientHeight||150),m={t:16,r:6,b:20,l:26};
+  var pw=W-m.l-m.r,ph=H-m.t-m.b,mx=niceMax(Math.max.apply(null,months.map(function(x){return x.v.reduce(function(a,b){return a+b},0)}).concat([1])));
+  var svg='<svg width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="פעולות שבוצעו לפי חודש וסוג">';
+  [0,2,4].forEach(function(t){var yv=mx*t/4,y=m.t+ph-ph*t/4;svg+='<line class="gl" x1="'+m.l+'" x2="'+(W-m.r)+'" y1="'+y+'" y2="'+y+'"/><text x="'+(m.l-5)+'" y="'+(y+4)+'" text-anchor="end">'+(Math.round(yv*10)/10)+'</text>'});
+  var bw=Math.min(40,pw/months.length*.56);
+  months.forEach(function(mo,i){
+    var cx=m.l+pw*(i+.5)/months.length,y=m.t+ph;
+    mo.v.forEach(function(v,k){if(!v)return;var h=ph*v/mx;y-=h;
+      svg+='<rect x="'+(cx-bw/2)+'" y="'+y+'" width="'+bw+'" height="'+h+'" rx="2" fill="'+SC[k]+'" stroke="var(--surface)" stroke-width="1.5" data-tip="<b>'+MO[mo.m]+' '+mo.y+'</b><br>'+ACT[ACTKEYS[k]]+': '+v+'"/>'});
+    var all=mo.v.reduce(function(a,b){return a+b},0);
+    svg+='<text class="val" x="'+cx+'" y="'+(y-4)+'" text-anchor="middle">'+all+'</text><text x="'+cx+'" y="'+(H-5)+'" text-anchor="middle">'+MO[mo.m]+'</text>';
+  });
+  box.innerHTML=svg+'</svg>';
+}
+function hbars(boxSel,items,color,aria,rowH){
+  var box=$(boxSel),W=Math.max(220,box.clientWidth),H=Math.max(30,items.length*rowH+2),lab=Math.min(128,W*.42),padL=30;
+  var mx=niceMax(Math.max.apply(null,items.map(function(i){return i.v}).concat([1]))),pw=W-lab-padL-6;
+  var svg='<svg width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+aria+'">';
+  items.forEach(function(it,i){
+    var y=i*rowH+1,len=Math.max(it.v?3:0,pw*it.v/mx),xr=W-lab;
+    svg+='<text x="'+(W-2)+'" y="'+(y+rowH/2+1)+'" text-anchor="end" dominant-baseline="middle">'+esc(it.l)+'</text>';
+    svg+='<rect x="'+(xr-len)+'" y="'+(y+4)+'" width="'+len+'" height="'+(rowH-8)+'" rx="3" fill="'+color+'" data-tip="'+esc(it.tip)+'"/>';
+    svg+='<text class="val" x="'+(xr-len-5)+'" y="'+(y+rowH/2+1)+'" text-anchor="end" dominant-baseline="middle">'+it.v+'</text>';
+  });
+  box.innerHTML=svg+'</svg>';
+}
+function topN(arr,n,restLabel){
+  arr=arr.slice().sort(function(x,y){return y.v-x.v});
+  var top=arr.slice(0,n),rest=arr.slice(n);
+  if(rest.length){var s=rest.reduce(function(a,x){return a+x.v},0);top.push({l:restLabel+" ("+rest.length+")",v:s,tip:"<b>"+restLabel+"</b><br>"+s})}
+  return top;
+}
+function speciesItems(){
+  var by={};actionsInPeriod().forEach(function(r){effInv(r).forEach(function(v){by[v.sp]=(by[v.sp]||0)+1})});
+  return Object.keys(by).map(function(k){return{l:k,v:by[k],tip:"<b>"+k+"</b><br>"+by[k]+" טיפולים"}});
+}
+function chartSpecies(sel,n,rowH){
+  var arr=speciesItems(),top=topN(arr,n,"מינים נוספים");
+  if(!top.length){$(sel).innerHTML='<div style="color:var(--mute)">אין טיפולים בתקופה.</div>';return}
+  hbars(sel,top,"var(--s3)","מינים פולשים שטופלו",rowH);
+}
+function renderAdh(){
+  var a=actionsInPeriod(),y=0,p=0,n=0;a.forEach(function(r){if(r.plan==="yes")y++;else if(r.plan==="partial")p++;else n++});
+  var tot=a.length||1,pct=a.length?Math.round(y/a.length*100):0;
+  $("#adhNote").textContent=a.length+" דיווחי ביצוע";
+  var dev=a.filter(function(r){return r.dev}).sort(function(x,y){return y.date-x.date})[0];
+  $("#adh").innerHTML='<div class="big" style="color:'+(pct>=70?"var(--t3)":pct>=50?"var(--s4)":"var(--t0)")+'">'+pct+'<small style="font-size:16px;font-weight:600;color:var(--ink2)">% לפי תוכנית</small></div>'+
+   '<div class="adh" role="img" aria-label="ביצוע לפי תוכנית: '+y+' כן, '+p+' חלקית, '+n+' לא">'+(y?'<div class="y" style="flex:'+y+'">'+y+'</div>':'')+(p?'<div class="p" style="flex:'+p+'">'+p+'</div>':'')+(n?'<div class="n" style="flex:'+n+'">'+n+'</div>':'')+'</div>'+
+   '<div class="adhl"><span>✓ לפי תוכנית</span><span>◐ חלקית</span><span>✕ לא</span></div>'+
+   (dev?'<div class="devl"><b>חריגה אחרונה:</b> '+esc(dev.dev)+' · '+segName(dev,S.site==="all")+' · '+fmt(dev.date)+'</div>':'');
+}
+
+/* ---------- detail tab ---------- */
+function renderDetails(){
+  var from=addDays(TODAY,-S.period);
+  var rows=SEGS.filter(function(s){return S.site==="all"||s.site===S.site}).map(function(s){
+    var d=daysOf(s.key),b=bandOf(s.key);
+    var a=RECS.filter(function(r){return r.kind==="action"&&r.segKey===s.key&&r.date>=from}),h=0;a.forEach(function(r){h+=r.hours||0});
+    var o=RECS.filter(function(r){return isOpen(r)&&r.segKey===s.key}).length;
+    return{s:s,d:d,n:a.length,h:h,o:o,b:b};
+  }).sort(function(x,y){return(y.d==null?9999:y.d)-(x.d==null?9999:x.d)});
+  $("#segTable").innerHTML='<tr><th>מקטע</th><th>טיפול אחרון</th><th class="n">ביצועים</th><th class="n">שעות</th><th class="n">פתוחות</th></tr>'+rows.map(function(r){
+    return '<tr><td><b>'+r.s.id+'</b> <span class="sm">'+esc(r.s.site.replace("תעלות ",""))+'</span><div class="sm">'+esc(r.s.desc)+'</div></td><td><span class="rec" style="--c:'+BCOL[r.b]+'">'+(r.d==null?"טרם טופל":"לפני "+r.d+" ימים")+'</span></td><td class="n">'+r.n+'</td><td class="n">'+Math.round(r.h)+'</td><td class="n">'+(r.o?'<b>'+r.o+'</b>':'0')+'</td></tr>';
+  }).join("");
+  var all=rows.map(function(r){var l=(S.site==="all"?r.s.site.replace("תעלות ","")+" ":"מקטע ")+r.s.id;return{l:l,v:Math.round(r.h),tip:"<b>מקטע "+r.s.id+"</b> · "+esc(r.s.site)+"<br>"+Math.round(r.h)+" שעות"}});
+  hbars("#chHours",topN(all,12,"מקטעים נוספים"),"var(--s1)","שעות עבודה לפי מקטע",26);
+  chartSpecies("#chSpecies2",12,26);
+  var fu=RECS.filter(function(r){return r.kind==="action"&&r.fu&&inScope(r)&&!RECS.some(function(x){return x.kind==="action"&&x.segKey===r.segKey&&x.date>r.date})}).sort(function(a,b){return(a.fuDate||0)-(b.fuDate||0)});
+  $("#fuTable").innerHTML=fu.length?'<tr><th>מקטע</th><th>טיפול נדרש</th><th>יעד</th><th>אחראי</th></tr>'+fu.map(function(r){
+    var l=r.fuDate?dd(TODAY,r.fuDate):0;
+    return '<tr><td><b>'+r.seg+'</b> <span class="sm">'+esc(SITEBY[r.site].short)+'</span></td><td>'+esc(r.fuDesc)+'</td><td>'+(r.fuDate?fmt(r.fuDate):"—")+(l>0?' <span class="late">· באיחור '+l+'</span>':'')+'</td><td>'+esc(r.fuExec||"")+'</td></tr>';
+  }).join(""):'<tr><td style="color:var(--mute)">אין המשכי טיפול ממתינים.</td></tr>';
+  var dv=actionsInPeriod().filter(function(r){return r.dev}).sort(function(x,y){return y.date-x.date}).slice(0,8);
+  $("#dev").innerHTML=dv.length?dv.map(function(r){return '<li>'+esc(r.dev)+'<small>'+segName(r,true)+' · '+fmt(r.date)+' · '+(r.plan==="no"?"לא לפי תוכנית":"חלקית")+'</small></li>'}).join(""):'<li style="color:var(--mute)">אין חריגות בתקופה.</li>';
+}
+function renderDQ(){
+  var rows=[
+   ["נקודות שיוצאו מהשכבה ונמצאו בתוך פוליגון",DQ.exported+" מתוך "+DQ.exported],
+   ["מספרי מקטע שחוזרים ביותר מאתר אחד",DQ.dupIds.length+(DQ.dupIds.length?" ("+DQ.dupIds.join(", ")+")":"")],
+   ["ביצועים בהמשך למשימה ללא משימה מקושרת",DQ.orphans],
+   ["משימות שנסגרו יותר מפעם אחת",DQ.double],
+   ["פוליגונים ללא ערך בשדה הגדה",DQ.noSide+" מתוך "+DQ.polys],
+   ["פוליגונים ללא יעד תפקוד",DQ.noFn+" מתוך "+DQ.polys]
+  ];
+  $("#dq").innerHTML=rows.map(function(r){return "<li><span>"+r[0]+"</span><b>"+r[1]+"</b></li>"}).join("");
+}
+
+/* ---------- orchestration ---------- */
+function renderAll(){
+  renderKpis();drawMap();_ms=mapSig();renderLegend();renderQueue();renderStale();renderPop();chartMonthly();renderAdh();requestAnimationFrame(function(){requestAnimationFrame(function(){if(!$("#viewD").hidden&&mapSig()!==_ms){drawMap();_ms=mapSig();renderPop()}})});chartSpecies("#chSpecies",Math.max(3,Math.floor($("#chSpecies").clientHeight/22)-1),22);
+}
+function bind(){
+  $("#fPeriod").addEventListener("change",function(e){S.period=+e.target.value;redraw()});
+  $("#fSite").addEventListener("change",function(e){S.site=e.target.value;S.sel=null;S.selSeg=null;S.zoom=null;redraw()});
+  var rt;window.addEventListener("resize",function(){clearTimeout(rt);rt=setTimeout(function(){if(!$("#viewD").hidden)renderAll();else if(!$("#viewDet").hidden)renderDetails()},120)});
+  window.addEventListener("hashchange",route);
+}
+var _ms="";
+function mapSig(){return Array.prototype.map.call(document.querySelectorAll("#mapstack .mp"),function(m){return m.clientWidth+"x"+m.clientHeight}).join(",")}
+(function(){if(!window.ResizeObserver)return;var tm;new ResizeObserver(function(){if($("#viewD").hidden)return;clearTimeout(tm);tm=setTimeout(function(){var s=mapSig();if(s!==_ms){_ms=s;if(!$("#viewD").hidden)drawMap();_ms=mapSig()}},80)}).observe($("#mapstack"))})();
+function redraw(){if(!$("#viewD").hidden)renderAll();else if(!$("#viewDet").hidden)renderDetails()}
+function route(){
+  var h=location.hash,v=h==="#model"?"model":h==="#details"?"details":"dash";
+  $("#viewD").hidden=v!=="dash";$("#viewDet").hidden=v!=="details";$("#viewM").hidden=v!=="model";
+  [["#tabD","dash"],["#tabT","details"],["#tabM","model"]].forEach(function(t){$(t[0]).setAttribute("aria-current",t[1]===v?"page":"false")});
+  $("#wrap").classList.toggle("fit",v==="dash");
+  if(v==="dash")renderAll();else if(v==="details")renderDetails();
+}
+})();
+</script>
