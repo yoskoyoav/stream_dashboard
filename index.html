@@ -536,13 +536,13 @@ function startTimers(){
 }
 function boot(){
   function demo(note){
-    return fetch("data.json").then(function(r){if(!r.ok)throw new Error(r.status);return r.json()}).then(function(D){start(D);
-      $("#tag").textContent=note||"תמונת מצב · דמו";$("#btnRefresh").hidden=true})
+    return fetch("data.json").then(function(r){if(!r.ok)throw new Error(r.status);return r.json()}).then(function(D){$("#tag").textContent=note||"תמונת מצב · דמו";start(D);
+      $("#btnRefresh").hidden=true})
       .catch(function(e){$("#loading").textContent="לא ניתן לטעון נתונים ("+e.message+")."});
   }
   if(!CFG.service)return demo();
   LIVE=true;CFG.polygons=CFG.polygons||"https://services7.arcgis.com/Z0U0ULsiGzgmGVPW/arcgis/rest/services/stream_maintenance_poligons/FeatureServer/0";
-  loadLive().then(function(D){start(D);$("#tag").textContent=CFG.label||"נתונים חיים";setUpd(true);startTimers()}).catch(function(e){
+  loadLive().then(function(D){$("#tag").textContent=CFG.label||"נתונים חיים";start(D);setUpd(true);startTimers()}).catch(function(e){
     LIVE=false;demo("דמו · החיבור ל-AGOL נכשל").then(function(){$("#asof").innerHTML='<span class="bad" id="upd"></span> · '+RECS.length+" דיווחים";$("#upd").textContent="⚠ "+e.message;$("#btnRefresh").hidden=true});
   });
 }
@@ -659,7 +659,20 @@ function build(D){
   $("#asof").innerHTML=(LIVE?'<span id="upd"></span>':"מ-"+fmtY(TODAY))+" · "+RECS.length+" דיווחים";
   DQ.unmatched=D.unmatched||0;
 }
-function start(D){build(D);$("#loading").hidden=true;bind();renderDQ();route()}
+function qparam(k){try{return new URLSearchParams(location.search).get(k)}catch(e){return null}}
+function applyParams(){
+  var site=qparam("site"),seg=qparam("seg"),per=qparam("period"),lock=qparam("lock"),note=null;
+  function norm(s){return String(s||"").replace(/\s+/g," ").trim().toLowerCase()}
+  if(site){
+    var q=norm(site),hit=SITES.filter(function(s){return norm(s.name)===q||norm(s.short)===q})[0]||SITES.filter(function(s){return norm(s.name).indexOf(q)>=0||q.indexOf(norm(s.short))>=0})[0];
+    if(hit){S.site=hit.name;$("#fSite").value=hit.name;buildSegSelect()}else note='האתר "'+site+'" לא נמצא';
+  }
+  if(seg&&S.site!=="all"){var key=S.site+"|"+seg;if(SEGBY[key]){S.seg=key;S.selSeg=key;S.zoom={site:S.site,bb:SEGBY[key].bb};$("#fSeg").value=key}else note='מקטע '+seg+' לא נמצא באתר'}
+  if(per){var v=/^\d{4}-\d{2}$/.test(per)?"m:"+per:(per==="all"?"36500":per);$("#fPeriod").value=v;if($("#fPeriod").value===v)S.period=/^m:/.test(v)?v:+v}
+  if(lock&&S.site!=="all"){var l=document.querySelector('label[for="fSite"]');if(l)l.hidden=true;$("#fSite").disabled=true}
+  if(note){var tg=$("#tag");tg.textContent=note;tg.style.background="var(--crit)"}
+}
+function start(D){build(D);applyParams();$("#loading").hidden=true;bind();renderDQ();route()}
 function applyLive(D){
   build(D);
   if(S.site!=="all"&&!SITEBY[S.site]){S.site="all";S.zoom=null}
