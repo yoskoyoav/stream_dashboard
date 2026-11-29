@@ -662,6 +662,8 @@ function build(D){
 function qparam(k){try{return new URLSearchParams(location.search).get(k)}catch(e){return null}}
 function applyParams(){
   var site=qparam("site"),seg=qparam("seg"),per=qparam("period"),lock=qparam("lock"),note=null;
+  // Experience Builder may embed the whole "site&lock=1" tail inside the site value (the & gets encoded) - split it back out
+  if(site){var cut=site.search(/[&?]/);if(cut>=0){var tail=site.slice(cut+1);site=site.slice(0,cut);try{var tp=new URLSearchParams(tail);seg=seg||tp.get("seg");per=per||tp.get("period");lock=lock||tp.get("lock")}catch(e){}}}
   function norm(s){return String(s||"").replace(/\s+/g," ").trim().toLowerCase()}
   if(site){
     var q=norm(site),hit=SITES.filter(function(s){return norm(s.name)===q||norm(s.short)===q})[0]||SITES.filter(function(s){return norm(s.name).indexOf(q)>=0||q.indexOf(norm(s.short))>=0})[0];
