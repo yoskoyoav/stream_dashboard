@@ -289,7 +289,7 @@ td.n,th.n{text-align:end}
     </section>
     <section class="strip">
       <div class="card">
-        <div class="card-h"><h2>פעולות לפי סוג</h2><select class="msel" id="actView" aria-label="תצוגה"><option value="tbl">סיכום לפי סוג</option><option value="heatn">חודשים · פעולות</option><option value="heath">חודשים · שעות</option><option value="time">ציר זמן</option></select></div>
+        <div class="card-h"><h2>פעולות לפי סוג</h2><span class="note">שעות משוערות</span></div>
         <div class="chart" id="chMonth"></div>
       </div>
       <div class="card">
@@ -404,7 +404,7 @@ var MO=["ינו","פבר","מרץ","אפר","מאי","יונ","יול","אוג",
 var BANDS=["עד 30 יום","31–60 יום","61–90 יום","מעל 90 יום","לא טופל"];
 var BCOL=["var(--g1)","var(--g2)","var(--g3)","var(--g4)","var(--g4)"];
 var RECS=[],BYID={},SITES=[],SITEBY={},SEGS=[],SEGBY={},DQ={},booted=false;
-var S={actView:(function(){try{return localStorage.getItem("actView")||"tbl"}catch(_){return"tbl"}})(),period:90,site:"all",seg:"all",grp:null,show:{high:true,medium:true,low:true,done:true,img:true},sel:null,selSeg:null,zoom:null};
+var S={period:90,site:"all",seg:"all",grp:null,show:{high:true,medium:true,low:true,done:true,img:true},sel:null,selSeg:null,zoom:null};
 
 /* ---------- live data from ArcGIS (REST), model builder, refresh, Excel export ---------- */
 var LAB={"veg_maint_types":{"tree_pruning":"גיזום ועיצוב עצים","weed_mowing":"כיסוח מיני באשה וטיפול עשבים רעים","eruptive_uprooting":"עקירת מינים מתפרצים","eruptive_mowing":"כיסוח מינים מתפרצים","veg_maint_types_other":"תחזוקת צמחיה אחרת"},"pest_types":{"spray":"ריסוס","smear":"מריחה","inject":"הזרקה","other":"אחר, פרט:"},"other_maint_types":{"sediment_clear":"פינוי סחף","prunings_clear":"פינוי גזם","fence_maint":"תחזוקת גדרות","temp_irrigation":"הקמה או קיפול מערכות השקיה זמניות","irrigation_maint":"תחזוקת ובדיקה של מערכות השקיה","tanker_irrigation":"השקיה ממיכלית","manual_irrigation":"השקיה ידנית","grazing":"רעיה","other_maint_types_other":"אחר"},"invasive_list":{"Phragmites_australis":"קנה מצוי","Acacia_saligna":"שיטה כחלחלה","Parkinsonia_aculeata":"פרקינסוניה שיכנית","Lycium_afrum":"צחר כחלחל","Tamarix":"אשל","Ricinus_communis":"קיקיון מצוי","Xanthium":"לכיד הנחלים/קוצני","Nicotiana_glauca":"טבק השיח","Datura":"דטורה זקופת/ נטויית פרי","Eichhornia_crassipes":"יקינטון המים","Ambrosia":"אמברוסיה","Eucalyptus":"אקליפטוס","Oxalis_pes-caprae":"חמציץ נטוי","other_individual":"אחר, פרט"},"adult_or_young":{"young":"פרטים צעירים","adult":"פרטים בוגרים"},"invasive_act":{"inva_uprooting":"עקירה","pest_cut_and_inject":"חתך והזלפה של חומרי הדברה","pest_cut_and_smear":"כריתה ומריחה","inva_cut_and_remove":"כריתה וסילוק מהשטח","inve_spraying":"ריסוס חומר הדברה","inva_other":"אחר, פרט:"},"executors":{"exec1":"קבלן א'","exec2":"קבלן ב'","other":"אחר"},"equipment_req":{"none":"לא נדרש","manual_trimmer":"חרמש מוטורי","side_mower":"מכסחת צד","bobcat_mower":"בובקט עם מכסחת קדמית","other":"אחר"},"expertise_req":{"none":"לא נדרשה","invasive_species":"מומחיות בטיפול במינים פולשים","other":"מומחיות אחרת"}};
@@ -1049,48 +1049,7 @@ function actTable(box,A){
       '<td class="bar"><span><b style="width:'+pc+'%;background:'+SC[i]+'"></b></span><em>'+pc+'%</em></td><td class="sp">'+miniSpark(A.n[k],SC[i],hi)+'</td></tr>'}).join("");
   box.innerHTML='<table class="act"><thead><tr><th></th><th class="n">פעולות</th><th class="n">שעות</th><th>חלק</th><th>'+MO[A.months[0].m]+'–'+MO[A.months[5].m]+'</th></tr></thead><tbody>'+rows+'</tbody></table>';
 }
-function actHeat(box,A,metric){
-  var src=metric==="h"?A.h:A.n,W=Math.max(260,box.clientWidth),H=Math.max(90,box.clientHeight||120),lab=84,top=16,rowH=Math.floor((H-top)/4),cw=(W-lab)/6;
-  var mx=1;ACTKEYS.forEach(function(k){src[k].forEach(function(v){if(v>mx)mx=v})});
-  var hi=selMonthIdx(A),svg='<svg width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+(metric==="h"?"שעות עבודה":"מספר פעולות")+' לפי סוג וחודש">';
-  A.months.forEach(function(m,i){svg+='<text x="'+(lab+cw*(i+.5))+'" y="11" text-anchor="middle" opacity="'+(hi>=0&&hi!==i?.4:1)+'">'+MO[m.m]+'</text>'});
-  ACTKEYS.forEach(function(k,r){
-    var y=top+r*rowH;
-    svg+='<text x="'+(lab-8)+'" y="'+(y+rowH/2+1)+'" text-anchor="end" dominant-baseline="middle" class="hl">'+SHORT[k]+'</text>';
-    for(var i=0;i<6;i++){var v=src[k][i],a=v?.16+.84*v/mx:.05,dim=hi>=0&&hi!==i;
-      svg+='<g opacity="'+(dim?.35:1)+'" data-tip="<b>'+SHORT[k]+' · '+MO[A.months[i].m]+' '+A.months[i].y+'</b><br>'+A.n[k][i]+' פעולות · '+fmtH(A.h[k][i])+' שעות"><rect x="'+(lab+cw*i+1.5)+'" y="'+(y+1.5)+'" width="'+(cw-3)+'" height="'+(rowH-3)+'" rx="4" fill="'+SC[ACTKEYS.indexOf(k)]+'" fill-opacity="'+a+'"/>'+
-        (v?'<text x="'+(lab+cw*(i+.5))+'" y="'+(y+rowH/2+1)+'" text-anchor="middle" dominant-baseline="middle" class="val" style="fill:'+(v/mx>.55?"#fff":"var(--ink)")+'">'+(metric==="h"?fmtH(v):v)+'</text>':'')+'</g>'}
-  });
-  box.innerHTML=svg+'</svg>';
-}
-function actTimeline(box){
-  var W=Math.max(260,box.clientWidth),H=Math.max(90,box.clientHeight||120),lab=84,top=4,axis=16,rowH=(H-top-axis)/4,pw=W-lab-8;
-  var recs=RECS.filter(function(r){return r.kind==="action"&&inScope(r)}),lo,hi,pr=pRange();
-  if(typeof S.period==="string"){lo=pr[0];hi=pr[1]}
-  else{hi=TODAY;lo=S.period>=3650?recs.reduce(function(m,r){return r.date<m?r.date:m},TODAY):addDays(TODAY,-S.period)}
-  var span=Math.max(864e5*7,hi-lo);
-  function X(d){return lab+pw*Math.min(1,Math.max(0,(d-lo)/span))}
-  var svg='<svg width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="ציר זמן של פעולות לפי סוג">';
-  ACTKEYS.forEach(function(k,r){var y=top+r*rowH;
-    svg+=(r%2?'':'<rect x="'+lab+'" y="'+y+'" width="'+pw+'" height="'+rowH+'" fill="var(--grid)" opacity=".5"/>')+'<text x="'+(lab-8)+'" y="'+(y+rowH/2+1)+'" text-anchor="end" dominant-baseline="middle" class="hl">'+SHORT[k]+'</text>'});
-  var days=span/864e5,ticks=[];
-  if(days<=45){for(var d=new Date(lo.getFullYear(),lo.getMonth(),lo.getDate());d<=hi;d=new Date(d.getFullYear(),d.getMonth(),d.getDate()+7))ticks.push([new Date(d),d.getDate()+"."+(d.getMonth()+1)])}
-  else{for(var d2=new Date(lo.getFullYear(),lo.getMonth()+(lo.getDate()>1?1:0),1);d2<=hi;d2=new Date(d2.getFullYear(),d2.getMonth()+1,1))ticks.push([new Date(d2),MO[d2.getMonth()]])}
-  ticks.forEach(function(t){var x=X(t[0]);svg+='<line class="gl" x1="'+x+'" x2="'+x+'" y1="'+top+'" y2="'+(H-axis)+'"/><text x="'+x+'" y="'+(H-3)+'" text-anchor="middle">'+t[1]+'</text>'});
-  var seen={};
-  recs.filter(function(r){return r.date>=lo&&r.date<=hi}).sort(function(a,b){return a.date-b.date}).forEach(function(r){
-    effActs(r).forEach(function(a){
-      var ri=ACTKEYS.indexOf(a.t),key=a.t+"|"+Math.round(X(r.date)/7),j=seen[key]=(seen[key]||0)+1,off=[0,-6,6,-12,12,-17,17][(j-1)%7];
-      svg+='<circle cx="'+X(r.date).toFixed(1)+'" cy="'+(top+ri*rowH+rowH/2+off*Math.min(1,rowH/26)).toFixed(1)+'" r="4.2" fill="'+SC[ri]+'" stroke="var(--surface)" stroke-width="1.4" data-tip="<b>'+SHORT[a.t]+'</b>'+(a.sub?' · '+esc(a.sub):'')+'<br>'+fmt(r.date)+' · '+segName(r,true)+'<br>'+(r.hours||0)+' שעות"/>';
-    });
-  });
-  box.innerHTML=svg+'</svg>';
-}
-function chartMonthly(){
-  var box=$("#chMonth"),A=actAgg(),v=S.actView||"tbl";
-  if($("#actView").value!==v)$("#actView").value=v;
-  if(v==="tbl")actTable(box,A);else if(v==="heatn")actHeat(box,A,"n");else if(v==="heath")actHeat(box,A,"h");else actTimeline(box);
-}
+function chartMonthly(){actTable($("#chMonth"),actAgg())}
 function hbars(boxSel,items,color,aria,rowH){
   var box=$(boxSel),W=Math.max(220,box.clientWidth),H=Math.max(30,items.length*rowH+2),lab=Math.min(128,W*.42),padL=30;
   var mx=niceMax(Math.max.apply(null,items.map(function(i){return i.v}).concat([1]))),pw=W-lab-padL-6;
@@ -1175,7 +1134,6 @@ function renderAll(){
   renderKpis();drawMap();_ms=mapSig();renderLegend();renderQueue();renderStale();renderPop();chartMonthly();renderAdh();requestAnimationFrame(function(){requestAnimationFrame(function(){if(!$("#viewD").hidden&&mapSig()!==_ms){drawMap();_ms=mapSig();renderPop()}})});chartSpecies("#chSpecies",Math.max(3,Math.floor($("#chSpecies").clientHeight/22)-1),22);chartEquip("#chEquip",Math.max(3,Math.floor($("#chEquip").clientHeight/22)-1),22);
 }
 function bind(){
-  $("#actView").addEventListener("change",function(e){S.actView=e.target.value;try{localStorage.setItem("actView",S.actView)}catch(_){}chartMonthly()});
   $("#fPeriod").addEventListener("change",function(e){var v=e.target.value;S.period=/^m:/.test(v)?v:+v;redraw()});
   $("#fSite").addEventListener("change",function(e){S.site=e.target.value;S.seg="all";S.sel=null;S.selSeg=null;S.grp=null;S.zoom=null;buildSegSelect();redraw()});
   $("#fSeg").addEventListener("change",function(e){
