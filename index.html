@@ -135,6 +135,16 @@ button.lgrow[aria-pressed="false"]{opacity:.38}
 .adtop{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .adtop .adhl{flex-direction:column;gap:0;font-size:11px;align-items:flex-end}
 .adh{margin:6px 0 2px!important}
+.msel{font:inherit;font-size:12px;color:var(--ink);background:var(--surface2);border:1px solid var(--line);border-radius:6px;padding:2px 6px;min-height:0;max-width:140px}
+table.act{width:100%;border-collapse:collapse;font-size:12.5px}
+table.act th{font-size:10.5px;font-weight:600;color:var(--mute);text-align:start;padding:0 4px 2px}
+table.act th.n,table.act td.n{text-align:end;font-variant-numeric:tabular-nums}
+table.act td{padding:2px 4px;border-top:1px solid var(--grid);vertical-align:middle;white-space:nowrap}
+table.act .an{display:flex;align-items:center;gap:6px;font-weight:600}
+table.act .an i{width:10px;height:10px;border-radius:3px;flex:none}
+table.act .bar{width:34%}table.act .bar span{display:inline-block;width:calc(100% - 32px);height:8px;background:var(--grid);border-radius:4px;vertical-align:middle;overflow:hidden}
+table.act .bar b{display:block;height:100%;border-radius:4px}table.act .bar em{font-style:normal;font-size:11px;color:var(--ink2);margin-inline-start:4px}
+table.act td.sp{width:80px;padding-block:1px}
 .devh{font-size:11px;font-weight:700;color:var(--mute);margin:8px 0 0}
 .devi{border-top:1px solid var(--grid);padding:4px 0;font-size:12px;min-width:0}
 .devi>div:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
@@ -279,7 +289,7 @@ td.n,th.n{text-align:end}
     </section>
     <section class="strip">
       <div class="card">
-        <div class="card-h"><h2>פעולות לפי חודש</h2><div class="legendrow" id="monthLegend"></div></div>
+        <div class="card-h"><h2>פעולות לפי סוג</h2><select class="msel" id="actView" aria-label="תצוגה"><option value="tbl">סיכום לפי סוג</option><option value="heatn">חודשים · פעולות</option><option value="heath">חודשים · שעות</option><option value="time">ציר זמן</option></select></div>
         <div class="chart" id="chMonth"></div>
       </div>
       <div class="card">
@@ -394,7 +404,7 @@ var MO=["ינו","פבר","מרץ","אפר","מאי","יונ","יול","אוג",
 var BANDS=["עד 30 יום","31–60 יום","61–90 יום","מעל 90 יום","לא טופל"];
 var BCOL=["var(--g1)","var(--g2)","var(--g3)","var(--g4)","var(--g4)"];
 var RECS=[],BYID={},SITES=[],SITEBY={},SEGS=[],SEGBY={},DQ={},booted=false;
-var S={period:90,site:"all",seg:"all",grp:null,show:{high:true,medium:true,low:true,done:true,img:true},sel:null,selSeg:null,zoom:null};
+var S={actView:(function(){try{return localStorage.getItem("actView")||"tbl"}catch(_){return"tbl"}})(),period:90,site:"all",seg:"all",grp:null,show:{high:true,medium:true,low:true,done:true,img:true},sel:null,selSeg:null,zoom:null};
 
 /* ---------- live data from ArcGIS (REST), model builder, refresh, Excel export ---------- */
 var LAB={"veg_maint_types":{"tree_pruning":"גיזום ועיצוב עצים","weed_mowing":"כיסוח מיני באשה וטיפול עשבים רעים","eruptive_uprooting":"עקירת מינים מתפרצים","eruptive_mowing":"כיסוח מינים מתפרצים","veg_maint_types_other":"תחזוקת צמחיה אחרת"},"pest_types":{"spray":"ריסוס","smear":"מריחה","inject":"הזרקה","other":"אחר, פרט:"},"other_maint_types":{"sediment_clear":"פינוי סחף","prunings_clear":"פינוי גזם","fence_maint":"תחזוקת גדרות","temp_irrigation":"הקמה או קיפול מערכות השקיה זמניות","irrigation_maint":"תחזוקת ובדיקה של מערכות השקיה","tanker_irrigation":"השקיה ממיכלית","manual_irrigation":"השקיה ידנית","grazing":"רעיה","other_maint_types_other":"אחר"},"invasive_list":{"Phragmites_australis":"קנה מצוי","Acacia_saligna":"שיטה כחלחלה","Parkinsonia_aculeata":"פרקינסוניה שיכנית","Lycium_afrum":"צחר כחלחל","Tamarix":"אשל","Ricinus_communis":"קיקיון מצוי","Xanthium":"לכיד הנחלים/קוצני","Nicotiana_glauca":"טבק השיח","Datura":"דטורה זקופת/ נטויית פרי","Eichhornia_crassipes":"יקינטון המים","Ambrosia":"אמברוסיה","Eucalyptus":"אקליפטוס","Oxalis_pes-caprae":"חמציץ נטוי","other_individual":"אחר, פרט"},"adult_or_young":{"young":"פרטים צעירים","adult":"פרטים בוגרים"},"invasive_act":{"inva_uprooting":"עקירה","pest_cut_and_inject":"חתך והזלפה של חומרי הדברה","pest_cut_and_smear":"כריתה ומריחה","inva_cut_and_remove":"כריתה וסילוק מהשטח","inve_spraying":"ריסוס חומר הדברה","inva_other":"אחר, פרט:"},"executors":{"exec1":"קבלן א'","exec2":"קבלן ב'","other":"אחר"},"equipment_req":{"none":"לא נדרש","manual_trimmer":"חרמש מוטורי","side_mower":"מכסחת צד","bobcat_mower":"בובקט עם מכסחת קדמית","other":"אחר"},"expertise_req":{"none":"לא נדרשה","invasive_species":"מומחיות בטיפול במינים פולשים","other":"מומחיות אחרת"}};
@@ -1006,27 +1016,80 @@ function renderPop(){
 function niceMax(m){var q=m/4;if(q<=1)return 4;var p=Math.pow(10,Math.floor(Math.log10(q))),f=q/p,st=(f<=1?1:f<=2?2:f<=5?5:10)*p;return st*4}
 var SC=["var(--s1)","var(--s2)","var(--s3)","var(--s4)"];
 function tableHTML(head,rows){return '<table><tr>'+head.map(function(h,i){return '<th'+(i?' class="n"':'')+'>'+h+'</th>'}).join("")+'</tr>'+rows.map(function(r){return '<tr>'+r.map(function(c,i){return '<td'+(i?' class="n"':'')+'>'+c+'</td>'}).join("")+'</tr>'}).join("")+'</table>'}
-function chartMonthly(){
-  var months=[];for(var i=5;i>=0;i--){var d=new Date(TODAY.getFullYear(),TODAY.getMonth()-i,1);months.push({y:d.getFullYear(),m:d.getMonth(),v:[0,0,0,0]})}
+var SHORT={veg:"צמחיה",inv:"מינים פולשים",pest:"הגנת הצומח",oth:"אחר"};
+function monthKey(d){return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)}
+function actAgg(){
+  var months=[];for(var i=5;i>=0;i--){var d=new Date(TODAY.getFullYear(),TODAY.getMonth()-i,1);months.push({y:d.getFullYear(),m:d.getMonth(),key:monthKey(d)})}
+  var A={months:months,n:{},h:{},totN:{},totH:{}};
+  ACTKEYS.forEach(function(k){A.n[k]=[0,0,0,0,0,0];A.h[k]=[0,0,0,0,0,0];A.totN[k]=0;A.totH[k]=0});
   RECS.forEach(function(r){
     if(r.kind!=="action"||!inScope(r))return;
-    var mo=months.filter(function(x){return x.y===r.date.getFullYear()&&x.m===r.date.getMonth()})[0];if(!mo)return;
-    effActs(r).forEach(function(a){mo.v[ACTKEYS.indexOf(a.t)]++});
+    var ac=effActs(r),per=ac.length?(r.hours||0)/ac.length:0,inP=inRange(r.date),mi=-1;
+    months.forEach(function(x,i){if(x.key===monthKey(r.date))mi=i});
+    ac.forEach(function(a){
+      if(mi>=0){A.n[a.t][mi]++;A.h[a.t][mi]+=per}
+      if(inP){A.totN[a.t]++;A.totH[a.t]+=per}
+    });
   });
-  $("#monthLegend").innerHTML=ACTKEYS.map(function(k,i){return '<span style="--c:'+SC[i]+'">'+({veg:"צמחיה",inv:"פולשים",pest:"הגנה",oth:"אחר"})[k]+'</span>'}).join("");
-  var box=$("#chMonth"),W=Math.max(260,box.clientWidth),H=Math.max(100,box.clientHeight||150),m={t:16,r:6,b:20,l:26};
-  var pw=W-m.l-m.r,ph=H-m.t-m.b,mx=niceMax(Math.max.apply(null,months.map(function(x){return x.v.reduce(function(a,b){return a+b},0)}).concat([1])));
-  var svg='<svg width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="פעולות שבוצעו לפי חודש וסוג">';
-  [0,2,4].forEach(function(t){var yv=mx*t/4,y=m.t+ph-ph*t/4;svg+='<line class="gl" x1="'+m.l+'" x2="'+(W-m.r)+'" y1="'+y+'" y2="'+y+'"/><text x="'+(m.l-5)+'" y="'+(y+4)+'" text-anchor="end">'+(Math.round(yv*10)/10)+'</text>'});
-  var bw=Math.min(40,pw/months.length*.56);
-  months.forEach(function(mo,i){
-    var cx=m.l+pw*(i+.5)/months.length,y=m.t+ph;
-    mo.v.forEach(function(v,k){if(!v)return;var h=ph*v/mx;y-=h;
-      svg+='<rect x="'+(cx-bw/2)+'" y="'+y+'" width="'+bw+'" height="'+h+'" rx="2" fill="'+SC[k]+'" stroke="var(--surface)" stroke-width="1.5" opacity="'+((typeof S.period==='string'&&S.period!=='m:'+mo.y+'-'+('0'+(mo.m+1)).slice(-2))?.3:1)+'" data-tip="<b>'+MO[mo.m]+' '+mo.y+'</b><br>'+ACT[ACTKEYS[k]]+': '+v+'"/>'});
-    var all=mo.v.reduce(function(a,b){return a+b},0);
-    svg+='<text class="val" x="'+cx+'" y="'+(y-4)+'" text-anchor="middle">'+all+'</text><text x="'+cx+'" y="'+(H-5)+'" text-anchor="middle">'+MO[mo.m]+'</text>';
+  return A;
+}
+function selMonthIdx(A){if(typeof S.period!=="string")return-1;var k=S.period.slice(2),ix=-1;A.months.forEach(function(x,i){if(x.key===k)ix=i});return ix}
+function miniSpark(arr,color,hi){
+  var w=76,h=22,mx=Math.max.apply(null,arr.concat([.0001])),bw=w/arr.length;
+  return '<svg width="'+w+'" height="'+h+'" viewBox="0 0 '+w+' '+h+'" aria-hidden="true">'+arr.map(function(v,i){var bh=Math.max(v?2:0,(h-2)*v/mx);
+    return '<rect x="'+(i*bw+1)+'" y="'+(h-bh)+'" width="'+(bw-2)+'" height="'+bh+'" rx="1.5" fill="'+color+'" opacity="'+(hi>=0&&hi!==i?.35:1)+'"/>'}).join("")+'</svg>';
+}
+function fmtH(v){return v>=100?Math.round(v):(Math.round(v*10)/10)}
+function actTable(box,A){
+  var totN=0,totH=0;ACTKEYS.forEach(function(k){totN+=A.totN[k];totH+=A.totH[k]});
+  var hi=selMonthIdx(A);
+  var rows=ACTKEYS.map(function(k,i){
+    var n=A.totN[k],h=A.totH[k],pc=totN?Math.round(n/totN*100):0;
+    return '<tr data-tip="<b>'+ACT[k]+'</b><br>'+n+' פעולות · '+fmtH(h)+' שעות (משוער)<br>'+pc+'% מהפעולות"><td class="an"><i style="background:'+SC[i]+'"></i>'+SHORT[k]+'</td><td class="n">'+n+'</td><td class="n">'+fmtH(h)+'</td>'+
+      '<td class="bar"><span><b style="width:'+pc+'%;background:'+SC[i]+'"></b></span><em>'+pc+'%</em></td><td class="sp">'+miniSpark(A.n[k],SC[i],hi)+'</td></tr>'}).join("");
+  box.innerHTML='<table class="act"><thead><tr><th></th><th class="n">פעולות</th><th class="n">שעות</th><th>חלק</th><th>'+MO[A.months[0].m]+'–'+MO[A.months[5].m]+'</th></tr></thead><tbody>'+rows+'</tbody></table>';
+}
+function actHeat(box,A,metric){
+  var src=metric==="h"?A.h:A.n,W=Math.max(260,box.clientWidth),H=Math.max(90,box.clientHeight||120),lab=84,top=16,rowH=Math.floor((H-top)/4),cw=(W-lab)/6;
+  var mx=1;ACTKEYS.forEach(function(k){src[k].forEach(function(v){if(v>mx)mx=v})});
+  var hi=selMonthIdx(A),svg='<svg width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+(metric==="h"?"שעות עבודה":"מספר פעולות")+' לפי סוג וחודש">';
+  A.months.forEach(function(m,i){svg+='<text x="'+(lab+cw*(i+.5))+'" y="11" text-anchor="middle" opacity="'+(hi>=0&&hi!==i?.4:1)+'">'+MO[m.m]+'</text>'});
+  ACTKEYS.forEach(function(k,r){
+    var y=top+r*rowH;
+    svg+='<text x="'+(lab-8)+'" y="'+(y+rowH/2+1)+'" text-anchor="end" dominant-baseline="middle" class="hl">'+SHORT[k]+'</text>';
+    for(var i=0;i<6;i++){var v=src[k][i],a=v?.16+.84*v/mx:.05,dim=hi>=0&&hi!==i;
+      svg+='<g opacity="'+(dim?.35:1)+'" data-tip="<b>'+SHORT[k]+' · '+MO[A.months[i].m]+' '+A.months[i].y+'</b><br>'+A.n[k][i]+' פעולות · '+fmtH(A.h[k][i])+' שעות"><rect x="'+(lab+cw*i+1.5)+'" y="'+(y+1.5)+'" width="'+(cw-3)+'" height="'+(rowH-3)+'" rx="4" fill="'+SC[ACTKEYS.indexOf(k)]+'" fill-opacity="'+a+'"/>'+
+        (v?'<text x="'+(lab+cw*(i+.5))+'" y="'+(y+rowH/2+1)+'" text-anchor="middle" dominant-baseline="middle" class="val" style="fill:'+(v/mx>.55?"#fff":"var(--ink)")+'">'+(metric==="h"?fmtH(v):v)+'</text>':'')+'</g>'}
   });
   box.innerHTML=svg+'</svg>';
+}
+function actTimeline(box){
+  var W=Math.max(260,box.clientWidth),H=Math.max(90,box.clientHeight||120),lab=84,top=4,axis=16,rowH=(H-top-axis)/4,pw=W-lab-8;
+  var recs=RECS.filter(function(r){return r.kind==="action"&&inScope(r)}),lo,hi,pr=pRange();
+  if(typeof S.period==="string"){lo=pr[0];hi=pr[1]}
+  else{hi=TODAY;lo=S.period>=3650?recs.reduce(function(m,r){return r.date<m?r.date:m},TODAY):addDays(TODAY,-S.period)}
+  var span=Math.max(864e5*7,hi-lo);
+  function X(d){return lab+pw*Math.min(1,Math.max(0,(d-lo)/span))}
+  var svg='<svg width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="ציר זמן של פעולות לפי סוג">';
+  ACTKEYS.forEach(function(k,r){var y=top+r*rowH;
+    svg+=(r%2?'':'<rect x="'+lab+'" y="'+y+'" width="'+pw+'" height="'+rowH+'" fill="var(--grid)" opacity=".5"/>')+'<text x="'+(lab-8)+'" y="'+(y+rowH/2+1)+'" text-anchor="end" dominant-baseline="middle" class="hl">'+SHORT[k]+'</text>'});
+  var days=span/864e5,ticks=[];
+  if(days<=45){for(var d=new Date(lo.getFullYear(),lo.getMonth(),lo.getDate());d<=hi;d=new Date(d.getFullYear(),d.getMonth(),d.getDate()+7))ticks.push([new Date(d),d.getDate()+"."+(d.getMonth()+1)])}
+  else{for(var d2=new Date(lo.getFullYear(),lo.getMonth()+(lo.getDate()>1?1:0),1);d2<=hi;d2=new Date(d2.getFullYear(),d2.getMonth()+1,1))ticks.push([new Date(d2),MO[d2.getMonth()]])}
+  ticks.forEach(function(t){var x=X(t[0]);svg+='<line class="gl" x1="'+x+'" x2="'+x+'" y1="'+top+'" y2="'+(H-axis)+'"/><text x="'+x+'" y="'+(H-3)+'" text-anchor="middle">'+t[1]+'</text>'});
+  var seen={};
+  recs.filter(function(r){return r.date>=lo&&r.date<=hi}).sort(function(a,b){return a.date-b.date}).forEach(function(r){
+    effActs(r).forEach(function(a){
+      var ri=ACTKEYS.indexOf(a.t),key=a.t+"|"+Math.round(X(r.date)/7),j=seen[key]=(seen[key]||0)+1,off=[0,-6,6,-12,12,-17,17][(j-1)%7];
+      svg+='<circle cx="'+X(r.date).toFixed(1)+'" cy="'+(top+ri*rowH+rowH/2+off*Math.min(1,rowH/26)).toFixed(1)+'" r="4.2" fill="'+SC[ri]+'" stroke="var(--surface)" stroke-width="1.4" data-tip="<b>'+SHORT[a.t]+'</b>'+(a.sub?' · '+esc(a.sub):'')+'<br>'+fmt(r.date)+' · '+segName(r,true)+'<br>'+(r.hours||0)+' שעות"/>';
+    });
+  });
+  box.innerHTML=svg+'</svg>';
+}
+function chartMonthly(){
+  var box=$("#chMonth"),A=actAgg(),v=S.actView||"tbl";
+  if($("#actView").value!==v)$("#actView").value=v;
+  if(v==="tbl")actTable(box,A);else if(v==="heatn")actHeat(box,A,"n");else if(v==="heath")actHeat(box,A,"h");else actTimeline(box);
 }
 function hbars(boxSel,items,color,aria,rowH){
   var box=$(boxSel),W=Math.max(220,box.clientWidth),H=Math.max(30,items.length*rowH+2),lab=Math.min(128,W*.42),padL=30;
@@ -1112,6 +1175,7 @@ function renderAll(){
   renderKpis();drawMap();_ms=mapSig();renderLegend();renderQueue();renderStale();renderPop();chartMonthly();renderAdh();requestAnimationFrame(function(){requestAnimationFrame(function(){if(!$("#viewD").hidden&&mapSig()!==_ms){drawMap();_ms=mapSig();renderPop()}})});chartSpecies("#chSpecies",Math.max(3,Math.floor($("#chSpecies").clientHeight/22)-1),22);chartEquip("#chEquip",Math.max(3,Math.floor($("#chEquip").clientHeight/22)-1),22);
 }
 function bind(){
+  $("#actView").addEventListener("change",function(e){S.actView=e.target.value;try{localStorage.setItem("actView",S.actView)}catch(_){}chartMonthly()});
   $("#fPeriod").addEventListener("change",function(e){var v=e.target.value;S.period=/^m:/.test(v)?v:+v;redraw()});
   $("#fSite").addEventListener("change",function(e){S.site=e.target.value;S.seg="all";S.sel=null;S.selSeg=null;S.grp=null;S.zoom=null;buildSegSelect();redraw()});
   $("#fSeg").addEventListener("change",function(e){
