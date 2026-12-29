@@ -224,21 +224,42 @@ function showSite(s){
 map=L.map("map",{zoomControl:true,preferCanvas:false});
 labels=L.featureGroup().addTo(map);
 L.tileLayer(TILES,{maxZoom:19,attribution:"Esri, Vantor"}).addTo(map);
-addEventListener("hashchange",function(){location.reload()}); // הזיהוי באפליקציה מעדכן רק את מה שאחרי #
+addEventListener("hashchange",apply); // הזיהוי באפליקציה מעדכן רק את מה שאחרי #, בלי לטעון מחדש
 $("q").oninput=renderList;
 $("clr").onclick=function(){picked=[];refresh()};
-fetch(LAYER+"/query?where=1%3D1&outFields=segment_id,segment_desc,subcategory,StreamSide,site_name,Shape__Area&outSR=4326&geometryPrecision=6&f=geojson")
- .then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})
- .then(function(d){
-   if(!d.features)throw new Error("no features");
-   build(d.features);
-   var sites=uniq(order.map(function(u){return u.site})),want=param("site"),sel=$("site");
-   if(sites.indexOf(want)<0){
-     sel.hidden=false;sites.forEach(function(s){sel.append(new Option(s,s))});sel.onchange=function(){showSite(sel.value)};want=sites[0];
-   }
-   showSite(want);
- })
- .catch(function(){$("list").textContent="";$("list").append(el("li","msg","לא ניתן לטעון את המקטעים. בדוק את החיבור לאינטרנט ורענן את הדף."))});
+var loaded=false,sites=[];
+$("site").onchange=function(){showSite($("site").value)};
+// מתאים את המסך לאתר ולטלפון שבכתובת. נקרא גם כשהזיהוי מגיע אחרי שהמסך כבר נטען
+function apply(){
+  if(!loaded)return;
+  var want=param("site"),sel=$("site"),known=sites.indexOf(want)>=0;
+  sel.hidden=known;
+  if(!known)want=site||sites[0];
+  if(want!==site)showSite(want);else refresh();
+  sel.value=want;
+}
+function get(){
+  var c=new AbortController(),t=setTimeout(function(){c.abort()},20000);
+  return fetch(LAYER+"/query?where=1%3D1&outFields=segment_id,segment_desc,subcategory,StreamSide,site_name,Shape__Area&outSR=4326&geometryPrecision=6&f=geojson",{signal:c.signal})
+   .then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.json()})
+   .then(function(d){clearTimeout(t);if(!d.features)throw new Error("no features");return d},function(e){clearTimeout(t);throw e});
+}
+function msg(t){$("list").textContent="";var li=el("li","msg",t);$("list").append(li);return li}
+function load(n){
+  get().then(function(d){
+    build(d.features);
+    sites=uniq(order.map(function(u){return u.site}));
+    sites.forEach(function(s){$("site").append(new Option(s,s))});
+    loaded=true;apply();
+  }).catch(function(e){
+    if(loaded){msg("אירעה תקלה בהצגת המקטעים. ("+e.message+")");return}
+    if(n<3){msg("הטעינה מתעכבת, מנסה שוב…");setTimeout(function(){load(n+1)},n*1500);return}
+    var li=msg("לא ניתן לטעון את המקטעים. בדוק את החיבור לאינטרנט ונסה שוב. "),b=el("button","sd","נסה שוב");
+    b.type="button";b.onclick=function(){msg("טוען מקטעים…");load(1)};
+    li.append(b,el("small",null," ("+e.name+": "+e.message+")"));
+  });
+}
+load(1);
 </script>
 </body>
 </html>
