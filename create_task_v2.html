@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>יצירת משימה: בחירת מקטעים</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;700&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+:root{--ink:#12302b;--muted:#48605a;--deep:#0b3d36;--act:#0b5c47;--act-hover:#08493a;--pick:#ffc23d;--pick-edge:#8a5b00;--pick-bg:#fff6dd;--line:#dde7e2;--edge:#6d8a81;--foot:#f1f6f3}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font:16px/1.45 Heebo,Arial,sans-serif;color:var(--ink);background:#fff;display:flex;overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+#panel{width:420px;max-width:46%;display:flex;flex-direction:column;background:#fff}
+#map{flex:1;min-width:0;height:100%;background:#55604a}
+header{padding:20px 20px 0}
+h1{font-size:26px;line-height:1.2;margin:0;font-weight:700}
+header p{margin:6px 0 0;color:var(--muted)}
+#tools{display:flex;gap:8px;padding:14px 20px}
+#q,#site{height:48px;padding:0 14px;border:1px solid var(--edge);border-radius:10px;background:#fff;min-width:0}
+#q{flex:1}
+#q::placeholder{color:var(--muted);opacity:1}
+#list{flex:1;min-height:0;overflow:auto;border-top:1px solid var(--line);margin:0;padding:0;list-style:none}
+#list li{display:flex;align-items:center;gap:8px;min-height:60px;padding:7px 20px;border-bottom:1px solid var(--line)}
+#list li.on{background:var(--pick-bg)}
+.nm{flex:1;min-width:0;line-height:1.3;display:flex;gap:8px}
+.nm b{flex:none;min-width:24px}
+.sd{display:inline-flex;align-items:center;justify-content:center;gap:4px;height:44px;width:86px;flex:none;padding:0 6px;border:1px solid var(--edge);border-radius:10px;background:#fff;cursor:pointer;transition:background-color .15s}
+.sd:hover{background:var(--foot)}
+.sd[aria-pressed=true]{background:var(--pick);border:2px solid var(--pick-edge);color:#1c1600;font-weight:700}
+.sd[aria-pressed=true]:before{content:"";width:6px;height:11px;margin:0 2px 3px 4px;border:solid #1c1600;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+footer{border-top:1px solid #c9d8d2;padding:14px 20px 20px;background:var(--foot)}
+#pick{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
+#cnt{font-weight:700}
+#sum{max-height:72px;overflow:auto;margin-bottom:12px}
+#go{display:flex;align-items:center;justify-content:center;min-height:56px;padding:8px 12px;border-radius:12px;background:var(--act);color:#fff;font-size:19px;font-weight:700;text-decoration:none;transition:background-color .15s}
+#go:hover{background:var(--act-hover)}
+#go.off{background:#dfe7e3;color:#50635d;pointer-events:none}
+#who{background:#fff3cf;border:1px solid var(--pick-edge);border-radius:10px;padding:10px 12px;margin-bottom:12px}
+#clr{height:44px;background:none;border:0;color:var(--act);text-decoration:underline;cursor:pointer;padding:0 4px}
+[hidden]{display:none!important}
+.msg{padding:20px;color:var(--muted)}
+#list li.msg{display:block}
+.msg .sd{margin-inline-start:8px}
+:focus-visible{outline:3px solid #1c6fd1;outline-offset:2px}
+.leaflet-container{font:inherit}
+.leaflet-touch .leaflet-bar a,.leaflet-bar a{width:44px;height:44px;line-height:44px;color:var(--deep)}
+path.leaflet-interactive:focus{outline:none}
+.lbl{background:#fff;color:var(--ink);border:0;border-radius:8px;padding:4px 10px;font-size:15px;font-weight:700;box-shadow:none}
+.lbl:before{display:none}
+.num{display:flex;align-items:center;justify-content:center;border-radius:8px;background:var(--deep);color:#fff;font-size:14px;font-weight:700;pointer-events:none!important}
+.num.on{background:var(--pick);color:#1c1600;outline:2px solid #1c1600}
+@media (max-width:700px){
+ body{flex-direction:column-reverse}
+ #panel{width:100%;max-width:none;height:60%}
+ #map{height:40%;flex:none;width:100%}
+ header{display:none}
+ #tools{padding:10px 14px}
+ #list li{padding:7px 14px}
+ footer{padding:6px 14px 12px}
+ #sum{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:8px}
+ #pick{min-height:36px}
+ #sum.none{display:none}
+ #go{min-height:52px;font-size:18px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<section id="panel" aria-label="בחירת מקטעים">
+  <header><h1>איפה צריך לעבוד?</h1><p>שלב 1 מתוך 2. בחר מקטעים ברשימה או במפה.</p></header>
+  <div id="tools"><input id="q" type="search" placeholder="חיפוש לפי מספר או שם" aria-label="חיפוש מקטע"><select id="site" aria-label="אתר" hidden></select></div>
+  <ul id="list"><li class="msg">טוען מקטעים…</li></ul>
+  <footer>
+    <div id="pick"><span id="cnt" aria-live="polite">עדיין לא נבחרו מקטעים</span><button id="clr" type="button" hidden>ניקוי הבחירה</button></div>
+    <div id="sum" class="none"></div>
+    <div id="who" role="alert" hidden>לא זוהה משתמש. היכנס דרך מסך הזיהוי באפליקציה כדי להמשיך לטופס.</div>
+    <a id="go" class="off" target="_blank" rel="noopener" aria-disabled="true">המשך לפרטי המשימה</a>
+  </footer>
+</section>
+<div id="map"></div>
+<script>
+"use strict";
+var FORM="https://survey123.arcgis.com/share/012633cf1fe84d7dbfb53a6fc183ddf3";
+var LAYER="https://services7.arcgis.com/Z0U0ULsiGzgmGVPW/arcgis/rest/services/stream_maintenance_poligons/FeatureServer/0";
+var TILES="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
+var MIN_AREA=100; // מתעלם משאריות עריכה זעירות בשכבה
+
+// פרמטרים: site, phone. עדיף אחרי # כדי שמספר הטלפון לא יישלח לשרת שמארח את הדף
+function param(k){
+  var h=new URLSearchParams(location.hash.slice(1)),s=new URLSearchParams(location.search);
+  return (h.get(k)||s.get(k)||"").trim();
+}
+var $=function(id){return document.getElementById(id)};
+var units={},order=[],picked=[],site="",map,labels,nums;
+
+function el(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
+
+// יחידת בחירה = אתר + מספר מקטע + גדה
+function build(features){
+  var names={},sided={};
+  features.forEach(function(f){
+    var p=f.properties,k=p.site_name+"|"+p.segment_id;
+    if(p.StreamSide)sided[k]=1;
+    // שם המקטע נלקח מהפוליגון הכללי, ובהיעדרו מהראשון
+    if(!names[k]||!p.StreamSide)names[k]=p.segment_desc||"";
+  });
+  features.forEach(function(f){
+    var p=f.properties,k=p.site_name+"|"+p.segment_id;
+    if(!f.geometry||p.Shape__Area<MIN_AREA)return;
+    if(!p.StreamSide&&sided[k])return; // הפוליגון הכללי חופף לגדות
+    var id=k+"|"+(p.StreamSide||"");
+    var u=units[id];
+    if(!u){u=units[id]={id:id,seg:p.segment_id,site:p.site_name,side:p.StreamSide||"",name:names[k],subs:[],feats:[]};order.push(u)}
+    if(p.subcategory&&u.subs.indexOf(p.subcategory)<0)u.subs.push(p.subcategory);
+    u.feats.push(f);
+  });
+  order.sort(function(a,b){return a.site.localeCompare(b.site,"he")||a.seg-b.seg||a.side.localeCompare(b.side,"he")});
+}
+
+function style(u){
+  var on=picked.indexOf(u)>=0;
+  return{color:on?"#ffb300":"#7fe0ff",weight:on?4:2,fillColor:on?"#ffb300":"#7fe0ff",fillOpacity:on?.45:.12};
+}
+function toggle(u,hit){
+  u.hit=hit||null;
+  var i=picked.indexOf(u);
+  if(i<0)picked.push(u);else picked.splice(i,1);
+  refresh();
+  if(i<0&&!map.getBounds().intersects(u.layer.getBounds()))map.fitBounds(u.layer.getBounds(),{maxZoom:16,padding:[30,30]});
+}
+function uniq(a){return a.filter(function(x,i){return x!==""&&x!=null&&a.indexOf(x)===i})}
+
+// סיכום לפי מקטע, למשל: 3 חניון דישון (ימין ושמאל)
+function groups(){
+  var g=[],by={};
+  picked.forEach(function(u){
+    if(!by[u.seg]){by[u.seg]={seg:u.seg,name:u.name,sides:[]};g.push(by[u.seg])}
+    if(u.side)by[u.seg].sides.push(u.side);
+  });
+  return g;
+}
+function text(){
+  return groups().map(function(g){return g.seg+" "+g.name+(g.sides.length?" ("+g.sides.sort().join(" ו")+")":"")}).join("; ");
+}
+
+// נקודה שנמצאת בוודאות בתוך הפוליגון: אמצע הקטע הרחב ביותר בקו רוחב שחוצה אותו
+function inside(f){
+  var polys=f.geometry.type==="MultiPolygon"?f.geometry.coordinates:[f.geometry.coordinates],best=null;
+  polys.forEach(function(rings){
+    var ys=rings[0].map(function(c){return c[1]}),lo=Math.min.apply(0,ys),hi=Math.max.apply(0,ys);
+    for(var n=1;n<24;n++){
+      var y=lo+(hi-lo)*(n+.013)/24,xs=[];
+      rings.forEach(function(r){for(var i=1;i<r.length;i++){var a=r[i-1],b=r[i];
+        if((a[1]>y)!==(b[1]>y))xs.push(a[0]+(y-a[1])*(b[0]-a[0])/(b[1]-a[1]))}});
+      xs.sort(function(a,b){return a-b});
+      for(var j=0;j+1<xs.length;j+=2){var w=xs[j+1]-xs[j];if(!best||w>best.w)best={w:w,lat:y,lon:(xs[j]+xs[j+1])/2}}
+    }
+  });
+  return best;
+}
+function phone(){var p=param("phone");return /^05\d{8}$/.test(p)?p:""}
+// מרכז הפוליגון. בפוליגון מתפתל המרכז עלול ליפול מחוצה לו, ואז נלקחת נקודה בתוכו
+function has(f,x,y){
+  var polys=f.geometry.type==="MultiPolygon"?f.geometry.coordinates:[f.geometry.coordinates];
+  return polys.some(function(rings){var c=false;rings.forEach(function(r){for(var i=1;i<r.length;i++){var a=r[i-1],b=r[i];
+    if((a[1]>y)!==(b[1]>y)&&x<a[0]+(y-a[1])*(b[0]-a[0])/(b[1]-a[1]))c=!c}});return c});
+}
+function center(f){
+  var polys=f.geometry.type==="MultiPolygon"?f.geometry.coordinates:[f.geometry.coordinates],o=polys[0][0][0],A=0,X=0,Y=0;
+  polys.forEach(function(rings){rings.forEach(function(r){for(var i=1;i<r.length;i++){
+    var ax=r[i-1][0]-o[0],ay=r[i-1][1]-o[1],bx=r[i][0]-o[0],by=r[i][1]-o[1],k=ax*by-bx*ay;A+=k;X+=(ax+bx)*k;Y+=(ay+by)*k}})});
+  var x=o[0]+X/(3*A),y=o[1]+Y/(3*A);
+  return has(f,x,y)?{lon:x,lat:y}:inside(f);
+}
+function link(){
+  var u=picked[0],g=groups(),first=u.hit||u.feats.slice().sort(function(a,b){return b.properties.Shape__Area-a.properties.Shape__Area})[0],pt=center(first);
+  var ll=pt.lat.toFixed(6)+","+pt.lon.toFixed(6);
+  var f={
+    reporter_phone:phone(),
+    task_location:ll,
+    in_segment_id:u.seg,
+    in_segment_desc:u.name,
+    in_site_name:u.site,
+    in_subcategory:uniq([].concat.apply([],picked.map(function(x){return x.subs}))).join(", "),
+    in_stream_side:uniq(picked.map(function(x){return x.side})).sort().join(", "),
+    in_segments_list:g.map(function(x){return x.seg}).join(", "),
+    in_segments_text:text()
+  };
+  return FORM+"?"+Object.keys(f).filter(function(k){return f[k]!==""}).map(function(k){return "field:"+k+"="+encodeURIComponent(f[k])}).join("&")+"&center="+ll;
+}
+
+function refresh(){
+  order.forEach(function(u){if(u.layer){u.layer.setStyle(style(u))}});
+  document.querySelectorAll(".sd").forEach(function(b){
+    var on=picked.indexOf(units[b.dataset.u])>=0;b.setAttribute("aria-pressed",on);
+  });
+  document.querySelectorAll("#list li").forEach(function(li){li.classList.toggle("on",!!li.querySelector('[aria-pressed=true]'))});
+  var go=$("go"),n=groups().length,ok=n&&phone();
+  $("clr").hidden=!n;
+  $("cnt").textContent=!n?"עדיין לא נבחרו מקטעים":n===1?"נבחר מקטע אחד":"נבחרו "+n+" מקטעים";
+  $("sum").textContent=text();$("sum").classList.toggle("none",!n);
+  nums.eachLayer(function(m){var e=m.getElement();if(e)e.classList.toggle("on",picked.some(function(u){return u.seg===m.seg}))});
+  declutter();
+  go.classList.toggle("off",!ok);go.setAttribute("aria-disabled",!ok);
+  $("who").hidden=!!phone();
+  if(ok)go.href=link();else go.removeAttribute("href");
+}
+function renderList(){
+  var q=$("q").value.trim(),ul=$("list"),rows={},keys=[];
+  ul.textContent="";
+  order.forEach(function(u){
+    if(u.site!==site)return;
+    if(q&&(u.seg+" "+u.name).indexOf(q)<0)return;
+    if(!rows[u.seg]){rows[u.seg]=[];keys.push(u.seg)}rows[u.seg].push(u);
+  });
+  keys.forEach(function(k){
+    var li=el("li"),nm=el("span","nm");nm.append(el("b",null,k),document.createTextNode(" "+rows[k][0].name));li.append(nm);
+    rows[k].forEach(function(u){
+      var b=el("button","sd",u.side||"בחירה");b.type="button";b.dataset.u=u.id;
+      b.setAttribute("aria-label","מקטע "+u.seg+" "+u.name+(u.side?", גדה "+u.side:""));
+      b.onclick=function(){toggle(u)};li.append(b);
+    });
+    ul.append(li);
+  });
+  if(!keys.length)ul.append(el("li","msg","לא נמצאו מקטעים."));
+  refresh();
+}
+// מספר המקטע על המפה, כדי לקשר בין המפה לרשימה. לא תופס לחיצות
+function number(){
+  var big={};nums.clearLayers();
+  order.forEach(function(u){if(u.site===site)u.feats.forEach(function(f){
+    if(!big[u.seg]||f.properties.Shape__Area>big[u.seg].properties.Shape__Area)big[u.seg]=f})});
+  Object.keys(big).forEach(function(k){
+    var c=center(big[k]);if(!c)return;
+    var m=L.marker([c.lat,c.lon],{interactive:false,keyboard:false,icon:L.divIcon({className:"num",html:"",iconSize:[28,24]})});
+    m.seg=big[k].properties.segment_id;m.addTo(nums);m.getElement().textContent=k;
+  });
+}
+// בתצוגה רחוקה מוצגים רק מספרים שלא מסתירים זה את זה. מקטע שנבחר קודם לאחרים
+function declutter(){
+  var kept=[],all=nums.getLayers(),on=function(m){return picked.some(function(u){return u.seg===m.seg})?0:1};
+  all.sort(function(a,b){return on(a)-on(b)||a.seg-b.seg}).forEach(function(m){
+    var p=map.latLngToContainerPoint(m.getLatLng());
+    var hit=kept.some(function(q){return Math.abs(q.x-p.x)<32&&Math.abs(q.y-p.y)<28});
+    m.getElement().style.visibility=hit?"hidden":"";if(!hit)kept.push(p);
+  });
+}
+function showSite(s){
+  site=s;picked=[];labels.clearLayers();
+  order.forEach(function(u){
+    if(u.layer)u.layer.remove();
+    if(u.site!==s)return;
+    u.layer=L.geoJSON({type:"FeatureCollection",features:u.feats},{style:function(){return style(u)}}).addTo(labels);
+    u.layer.on("click",function(e){toggle(u,e.layer&&e.layer.feature)});
+    u.layer.bindTooltip(u.seg+" "+u.name+(u.side?" · "+u.side:""),{sticky:true,direction:"top",className:"lbl"});
+  });
+  map.fitBounds(labels.getBounds(),{padding:[20,20]});
+  number();
+  renderList();
+}
+
+map=L.map("map",{zoomControl:true,preferCanvas:false});
+labels=L.featureGroup().addTo(map);
+nums=L.layerGroup().addTo(map);
+map.on("zoomend resize",declutter);
+L.tileLayer(TILES,{maxZoom:19,attribution:"Esri, Vantor"}).addTo(map);
+addEventListener("hashchange",apply); // הזיהוי באפליקציה מעדכן רק את מה שאחרי #, בלי לטעון מחדש
+$("q").oninput=renderList;
+$("clr").onclick=function(){picked=[];refresh()};
+var loaded=false,sites=[];
+$("site").onchange=function(){showSite($("site").value)};
+// מתאים את המסך לאתר ולטלפון שבכתובת. נקרא גם כשהזיהוי מגיע אחרי שהמסך כבר נטען
+function apply(){
+  if(!loaded)return;
+  var want=param("site"),sel=$("site"),known=sites.indexOf(want)>=0;
+  sel.hidden=known;
+  if(!known)want=site||sites[0];
+  if(want!==site)showSite(want);else refresh();
+  sel.value=want;
+}
+function get(){
+  var c=new AbortController(),t=setTimeout(function(){c.abort()},20000);
+  return fetch(LAYER+"/query?where=1%3D1&outFields=segment_id,segment_desc,subcategory,StreamSide,site_name,Shape__Area&outSR=4326&geometryPrecision=6&f=geojson",{signal:c.signal})
+   .then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.json()})
+   .then(function(d){clearTimeout(t);if(!d.features)throw new Error("no features");return d},function(e){clearTimeout(t);throw e});
+}
+function msg(t){$("list").textContent="";var li=el("li","msg",t);$("list").append(li);return li}
+function load(n){
+  get().then(function(d){
+    build(d.features);
+    sites=uniq(order.map(function(u){return u.site}));
+    sites.forEach(function(s){$("site").append(new Option(s,s))});
+    loaded=true;apply();
+  }).catch(function(e){
+    if(loaded){msg("אירעה תקלה בהצגת המקטעים. ("+e.message+")");return}
+    if(n<3){msg("הטעינה מתעכבת, מנסה שוב…");setTimeout(function(){load(n+1)},n*1500);return}
+    var li=msg("לא ניתן לטעון את המקטעים. בדוק את החיבור לאינטרנט ונסה שוב. "),b=el("button","sd","נסה שוב");
+    b.type="button";b.onclick=function(){msg("טוען מקטעים…");load(1)};
+    li.append(b,el("small",null," ("+e.name+": "+e.message+")"));
+  });
+}
+load(1);
+</script>
+</body>
+</html>
