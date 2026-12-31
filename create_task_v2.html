@@ -86,7 +86,11 @@ path.leaflet-interactive:focus{outline:none}
 "use strict";
 var FORM="https://survey123.arcgis.com/share/012633cf1fe84d7dbfb53a6fc183ddf3";
 var LAYER="https://services7.arcgis.com/Z0U0ULsiGzgmGVPW/arcgis/rest/services/stream_maintenance_poligons/FeatureServer/0";
-var TILES="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
+// מפת העבודה של האפליקציה. הרקע ושכבות הנחל נקראים ממנה, כדי ששני המסכים ייראו אותו דבר
+var WEBMAP="https://www.arcgis.com/sharing/rest/content/items/0d95b8b4d9844f8d9df6d3b4d9eae8b3/data?f=json";
+var BASE=["https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer","https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer"];
+// לא מצוירות כאן: המקטעים עצמם (הם הבחירה במסך הזה), המקטעים הישנים, והמשימות
+var SKIP=/stream_maintenance_poligons|stream_maintenance_survey_v4|survey_v3_1_WFL1\/FeatureServer\/0$/;
 var MIN_AREA=100; // מתעלם משאריות עריכה זעירות בשכבה
 
 // פרמטרים: site, phone. עדיף אחרי # כדי שמספר הטלפון לא יישלח לשרת שמארח את הדף
@@ -123,7 +127,10 @@ function build(features){
 
 function style(u){
   var on=picked.indexOf(u)>=0;
-  return{color:on?"#ffb300":"#7fe0ff",weight:on?4:2,fillColor:on?"#ffb300":"#7fe0ff",fillOpacity:on?.45:.12};
+  if(on)return{color:"#ffb300",weight:5,opacity:1,fillColor:"#ffb300",fillOpacity:.7};
+  // כשקווי הנחל מוצגים, מקטע שלא נבחר מסומן בקו שחור דק כמו במפת העבודה
+  if(water.some(function(w){return w.site===u.site&&w.n}))return{color:"#000",weight:map.getZoom()>12?1.3:.5,opacity:1,fillColor:"#000",fillOpacity:0};
+  return{color:"#7fe0ff",weight:2,opacity:1,fillColor:"#7fe0ff",fillOpacity:.12};
 }
 function toggle(u,hit){
   u.hit=hit||null;
@@ -261,13 +268,66 @@ function showSite(s){
   map.fitBounds(labels.getBounds(),{padding:[20,20]});
   number();
   renderList();
+  drawWater();
 }
 
 map=L.map("map",{zoomControl:true,preferCanvas:false});
 labels=L.featureGroup().addTo(map);
 nums=L.layerGroup().addTo(map);
 map.on("zoomend resize",declutter);
-L.tileLayer(TILES,{maxZoom:19,attribution:"Esri, Vantor"}).addTo(map);
+map.createPane("water").style.zIndex=350;map.getPane("water").style.pointerEvents="none";
+var baseUrls="",baseTiles=L.layerGroup().addTo(map),water=[],drawn={};
+function setBase(urls){
+  if(urls.join()===baseUrls)return;
+  baseUrls=urls.join();baseTiles.clearLayers();
+  urls.forEach(function(u,i){L.tileLayer(u+"/tile/{z}/{y}/{x}",{maxZoom:19,zIndex:i+1,attribution:i?"":"Esri, Vantor"}).addTo(baseTiles)});
+}
+setBase(BASE);
+function css(c){return "rgba("+c[0]+","+c[1]+","+c[2]+","+c[3]/255+")"}
+// סמל של ArcGIS לרשימת סגנונות של Leaflet, מהשכבה התחתונה לעליונה
+function styles(sym,op){
+  var ls=(sym&&sym.symbol&&sym.symbol.symbolLayers||[]).filter(function(x){return x.enable!==false&&x.color}),out=[];
+  ls.slice().reverse().forEach(function(x){
+    if(x.type==="CIMSolidFill"&&x.color[3])out.push({stroke:false,fill:true,fillColor:css(x.color),fillOpacity:op});
+    if(x.type==="CIMSolidStroke"&&x.width)out.push({fill:false,color:css(x.color),weight:x.width*4/3,opacity:op,lineCap:"round",lineJoin:"round"});
+  });
+  return out;
+}
+function scaleOk(w){return !w.min||591657550.5/Math.pow(2,map.getZoom())<=w.min}
+function showWater(){water.forEach(function(w){var on=map.hasLayer(w.group),ok=w.site===site&&scaleOk(w);if(ok&&!on)w.group.addTo(map);else if(!ok&&on)w.group.remove()})}
+function flat(ls){return [].concat.apply([],(ls||[]).map(function(l){return l.visibility===false?[]:l.layers?flat(l.layers):[l]}))}
+var webmap=null;
+function drawWater(){
+  if(!webmap||!site||drawn[site]){showWater();return}
+  drawn[site]=1;
+  var s=site,b=labels.getBounds().pad(.1);
+  flat(webmap.operationalLayers).forEach(function(l){
+    var d=l.layerDefinition||{},rd=d.drawingInfo&&d.drawingInfo.renderer;
+    if(!l.url||!rd||SKIP.test(l.url)||(rd.type!=="simple"&&rd.type!=="uniqueValue"))return;
+    var by={};(rd.uniqueValueInfos||[]).forEach(function(u){by[u.value]=u.symbol});
+    var q={where:d.definitionExpression||"1=1",outFields:rd.field1||"",outSR:4326,geometryPrecision:5,f:"geojson",
+      geometry:b.toBBoxString(),geometryType:"esriGeometryEnvelope",inSR:4326,spatialRel:"esriSpatialRelIntersects"};
+    var w={site:s,min:d.minScale||0,group:L.layerGroup()};water.push(w);
+    fetch(encodeURI(l.url)+"/query?"+new URLSearchParams(q)).then(function(r){return r.json()}).then(function(g){
+      (g.features||[]).forEach(function(f){
+        if(!f.geometry)return;
+        w.n=1;
+        styles(rd.type==="simple"?rd.symbol:by[f.properties[rd.field1]]||rd.defaultSymbol,l.opacity==null?1:l.opacity).forEach(function(st){
+          L.geoJSON(f,{pane:"water",interactive:false,style:function(){return st}}).addTo(w.group);
+        });
+      });
+      paint();
+    }).catch(function(){}); // רקע בלבד. בלעדיו עדיין אפשר לבחור מקטעים
+  });
+  showWater();
+}
+function paint(){order.forEach(function(u){if(u.layer)u.layer.setStyle(style(u))})}
+map.on("zoomend",function(){showWater();paint()});
+fetch(WEBMAP).then(function(r){return r.json()}).then(function(m){
+  var u=(m.baseMap&&m.baseMap.baseMapLayers||[]).filter(function(x){return x.layerType==="ArcGISTiledMapServiceLayer"&&x.visibility!==false&&x.url}).map(function(x){return x.url});
+  if(u.length)setBase(u);
+  webmap=m;drawWater();
+}).catch(function(){});
 addEventListener("hashchange",apply); // הזיהוי באפליקציה מעדכן רק את מה שאחרי #, בלי לטעון מחדש
 $("q").oninput=renderList;
 $("clr").onclick=function(){picked=[];refresh()};
