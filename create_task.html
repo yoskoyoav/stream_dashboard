@@ -5,61 +5,80 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>יצירת משימה: בחירת מקטעים</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;700&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <style>
+:root{--ink:#12302b;--muted:#48605a;--deep:#0b3d36;--act:#0b5c47;--act-hover:#08493a;--pick:#ffc23d;--pick-edge:#8a5b00;--pick-bg:#fff6dd;--line:#dde7e2;--edge:#6d8a81;--foot:#f1f6f3}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
-body{font:15px/1.45 Heebo,Arial,sans-serif;color:#1f3d1f;background:#f4f7f4;display:flex;overflow:hidden}
-#panel{width:360px;max-width:44%;display:flex;flex-direction:column;background:#fff;border-left:1px solid #cfe3cf}
-#map{flex:1;min-width:0;height:100%;background:#dfe7df}
-header{padding:12px 14px 8px}
-h1{font-size:18px;margin:0 0 2px}
-header p{margin:0;color:#4d614d;font-size:13px}
-#tools{display:flex;gap:8px;padding:0 14px 8px}
-#q,#site{font:inherit;padding:8px 10px;border:1px solid #a9bfa9;border-radius:8px;background:#fff;color:inherit;min-width:0}
+body{font:16px/1.45 Heebo,Arial,sans-serif;color:var(--ink);background:#fff;display:flex;overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+#panel{width:420px;max-width:46%;display:flex;flex-direction:column;background:#fff}
+#map{flex:1;min-width:0;height:100%;background:#55604a}
+header{padding:20px 20px 0}
+h1{font-size:26px;line-height:1.2;margin:0;font-weight:700}
+header p{margin:6px 0 0;color:var(--muted)}
+#tools{display:flex;gap:8px;padding:14px 20px}
+#q,#site{height:48px;padding:0 14px;border:1px solid var(--edge);border-radius:10px;background:#fff;min-width:0}
 #q{flex:1}
-#list{flex:1;overflow:auto;border-top:1px solid #dfe9df;margin:0;padding:0;list-style:none}
-#list li{display:flex;align-items:center;gap:8px;padding:7px 14px;border-bottom:1px solid #edf2ed}
-#list li.on{background:#fff6dc}
-.nm{flex:1;min-width:0}
-.nm b{display:inline-block;min-width:26px}
-.sd{font:inherit;font-size:14px;min-height:38px;min-width:56px;padding:0 10px;border:1px solid #7d9c7d;border-radius:8px;background:#fff;color:#1f3d1f;cursor:pointer}
-.sd[aria-pressed=true]{background:#e08a00;border-color:#a86500;color:#1c1200;font-weight:700}
-footer{border-top:1px solid #cfe3cf;padding:10px 14px 12px;background:#f7faf7}
-#sum{font-size:14px;max-height:96px;overflow:auto;margin-bottom:8px}
-#go{display:block;text-align:center;padding:12px;border-radius:10px;background:#2e7d32;color:#fff;font-size:17px;font-weight:700;text-decoration:none}
-#go.off{background:#e3e8e3;color:#5c6b5c;pointer-events:none}
-#who{background:#fff8d6;border:1px solid #e0c868;border-radius:8px;padding:8px 10px;margin-bottom:8px;font-size:14px}
-#who[hidden]{display:none}
-#clr{font:inherit;font-size:14px;background:none;border:0;color:#1c5c20;text-decoration:underline;cursor:pointer;padding:8px 0 0}
-#clr[hidden]{display:none}
-.msg{padding:16px 14px;color:#4d614d}
-:focus-visible{outline:3px solid #1c5cab;outline-offset:1px}
+#q::placeholder{color:var(--muted);opacity:1}
+#list{flex:1;min-height:0;overflow:auto;border-top:1px solid var(--line);margin:0;padding:0;list-style:none}
+#list li{display:flex;align-items:center;gap:8px;min-height:60px;padding:7px 20px;border-bottom:1px solid var(--line)}
+#list li.on{background:var(--pick-bg)}
+.nm{flex:1;min-width:0;line-height:1.3;display:flex;gap:8px}
+.nm b{flex:none;min-width:24px}
+.sd{display:inline-flex;align-items:center;justify-content:center;gap:4px;height:44px;width:86px;flex:none;padding:0 6px;border:1px solid var(--edge);border-radius:10px;background:#fff;cursor:pointer;transition:background-color .15s}
+.sd:hover{background:var(--foot)}
+.sd[aria-pressed=true]{background:var(--pick);border:2px solid var(--pick-edge);color:#1c1600;font-weight:700}
+.sd[aria-pressed=true]:before{content:"";width:6px;height:11px;margin:0 2px 3px 4px;border:solid #1c1600;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+footer{border-top:1px solid #c9d8d2;padding:14px 20px 20px;background:var(--foot)}
+#pick{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
+#cnt{font-weight:700}
+#sum{max-height:72px;overflow:auto;margin-bottom:12px}
+#go{display:flex;align-items:center;justify-content:center;min-height:56px;padding:8px 12px;border-radius:12px;background:var(--act);color:#fff;font-size:19px;font-weight:700;text-decoration:none;transition:background-color .15s}
+#go:hover{background:var(--act-hover)}
+#go.off{background:#dfe7e3;color:#50635d;pointer-events:none}
+#who{background:#fff3cf;border:1px solid var(--pick-edge);border-radius:10px;padding:10px 12px;margin-bottom:12px}
+#clr{height:44px;background:none;border:0;color:var(--act);text-decoration:underline;cursor:pointer;padding:0 4px}
+[hidden]{display:none!important}
+.msg{padding:20px;color:var(--muted)}
+#list li.msg{display:block}
+.msg .sd{margin-inline-start:8px}
+:focus-visible{outline:3px solid #1c6fd1;outline-offset:2px}
 .leaflet-container{font:inherit}
+.leaflet-touch .leaflet-bar a,.leaflet-bar a{width:44px;height:44px;line-height:44px;color:var(--deep)}
 path.leaflet-interactive:focus{outline:none}
-.lbl{background:rgba(255,255,255,.92);border:0;border-radius:6px;padding:0 6px;font-weight:700;box-shadow:none}
+.lbl{background:#fff;color:var(--ink);border:0;border-radius:8px;padding:4px 10px;font-size:15px;font-weight:700;box-shadow:none}
 .lbl:before{display:none}
+.num{display:flex;align-items:center;justify-content:center;border-radius:8px;background:var(--deep);color:#fff;font-size:14px;font-weight:700;pointer-events:none!important}
+.num.on{background:var(--pick);color:#1c1600;outline:2px solid #1c1600}
 @media (max-width:700px){
  body{flex-direction:column-reverse}
- #panel{width:100%;max-width:none;height:56%;border-left:0;border-top:1px solid #cfe3cf}
- #map{height:44%;flex:none;width:100%}
+ #panel{width:100%;max-width:none;height:60%}
+ #map{height:40%;flex:none;width:100%}
  header{display:none}
- #tools{padding-top:10px}
- #sum{max-height:48px}
+ #tools{padding:10px 14px}
+ #list li{padding:7px 14px}
+ footer{padding:6px 14px 12px}
+ #sum{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:8px}
+ #pick{min-height:36px}
+ #sum.none{display:none}
+ #go{min-height:52px;font-size:18px}
 }
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
 <section id="panel" aria-label="בחירת מקטעים">
-  <header><h1>יצירת משימה חדשה</h1><p>בחר מקטע אחד או יותר, במפה או ברשימה.</p></header>
+  <header><h1>איפה צריך לעבוד?</h1><p>שלב 1 מתוך 2. בחר מקטעים ברשימה או במפה.</p></header>
   <div id="tools"><input id="q" type="search" placeholder="חיפוש לפי מספר או שם" aria-label="חיפוש מקטע"><select id="site" aria-label="אתר" hidden></select></div>
   <ul id="list"><li class="msg">טוען מקטעים…</li></ul>
   <footer>
-    <div id="sum" aria-live="polite">עדיין לא נבחרו מקטעים.</div>
+    <div id="pick"><span id="cnt" aria-live="polite">עדיין לא נבחרו מקטעים</span><button id="clr" type="button" hidden>ניקוי הבחירה</button></div>
+    <div id="sum" class="none"></div>
     <div id="who" role="alert" hidden>לא זוהה משתמש. היכנס דרך מסך הזיהוי באפליקציה כדי להמשיך לטופס.</div>
-    <a id="go" class="off" target="_blank" rel="noopener" aria-disabled="true">המשך לטופס המשימה</a>
-    <button id="clr" type="button" hidden>ניקוי הבחירה</button>
+    <a id="go" class="off" target="_blank" rel="noopener" aria-disabled="true">המשך לפרטי המשימה</a>
   </footer>
 </section>
 <div id="map"></div>
@@ -76,7 +95,7 @@ function param(k){
   return (h.get(k)||s.get(k)||"").trim();
 }
 var $=function(id){return document.getElementById(id)};
-var units={},order=[],picked=[],site="",map,labels;
+var units={},order=[],picked=[],site="",map,labels,nums;
 
 function el(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
 
@@ -182,11 +201,13 @@ function refresh(){
   document.querySelectorAll("#list li").forEach(function(li){li.classList.toggle("on",!!li.querySelector('[aria-pressed=true]'))});
   var go=$("go"),n=groups().length,ok=n&&phone();
   $("clr").hidden=!n;
-  $("sum").textContent=n?"נבחרו: "+text():"עדיין לא נבחרו מקטעים.";
+  $("cnt").textContent=!n?"עדיין לא נבחרו מקטעים":n===1?"נבחר מקטע אחד":"נבחרו "+n+" מקטעים";
+  $("sum").textContent=text();$("sum").classList.toggle("none",!n);
+  nums.eachLayer(function(m){var e=m.getElement();if(e)e.classList.toggle("on",picked.some(function(u){return u.seg===m.seg}))});
+  declutter();
   go.classList.toggle("off",!ok);go.setAttribute("aria-disabled",!ok);
   $("who").hidden=!!phone();
   if(ok)go.href=link();else go.removeAttribute("href");
-  go.textContent=n>1?"המשך לטופס עם "+n+" מקטעים":"המשך לטופס המשימה";
 }
 function renderList(){
   var q=$("q").value.trim(),ul=$("list"),rows={},keys=[];
@@ -208,6 +229,26 @@ function renderList(){
   if(!keys.length)ul.append(el("li","msg","לא נמצאו מקטעים."));
   refresh();
 }
+// מספר המקטע על המפה, כדי לקשר בין המפה לרשימה. לא תופס לחיצות
+function number(){
+  var big={};nums.clearLayers();
+  order.forEach(function(u){if(u.site===site)u.feats.forEach(function(f){
+    if(!big[u.seg]||f.properties.Shape__Area>big[u.seg].properties.Shape__Area)big[u.seg]=f})});
+  Object.keys(big).forEach(function(k){
+    var c=center(big[k]);if(!c)return;
+    var m=L.marker([c.lat,c.lon],{interactive:false,keyboard:false,icon:L.divIcon({className:"num",html:"",iconSize:[28,24]})});
+    m.seg=big[k].properties.segment_id;m.addTo(nums);m.getElement().textContent=k;
+  });
+}
+// בתצוגה רחוקה מוצגים רק מספרים שלא מסתירים זה את זה. מקטע שנבחר קודם לאחרים
+function declutter(){
+  var kept=[],all=nums.getLayers(),on=function(m){return picked.some(function(u){return u.seg===m.seg})?0:1};
+  all.sort(function(a,b){return on(a)-on(b)||a.seg-b.seg}).forEach(function(m){
+    var p=map.latLngToContainerPoint(m.getLatLng());
+    var hit=kept.some(function(q){return Math.abs(q.x-p.x)<32&&Math.abs(q.y-p.y)<28});
+    m.getElement().style.visibility=hit?"hidden":"";if(!hit)kept.push(p);
+  });
+}
 function showSite(s){
   site=s;picked=[];labels.clearLayers();
   order.forEach(function(u){
@@ -218,11 +259,14 @@ function showSite(s){
     u.layer.bindTooltip(u.seg+" "+u.name+(u.side?" · "+u.side:""),{sticky:true,direction:"top",className:"lbl"});
   });
   map.fitBounds(labels.getBounds(),{padding:[20,20]});
+  number();
   renderList();
 }
 
 map=L.map("map",{zoomControl:true,preferCanvas:false});
 labels=L.featureGroup().addTo(map);
+nums=L.layerGroup().addTo(map);
+map.on("zoomend resize",declutter);
 L.tileLayer(TILES,{maxZoom:19,attribution:"Esri, Vantor"}).addTo(map);
 addEventListener("hashchange",apply); // הזיהוי באפליקציה מעדכן רק את מה שאחרי #, בלי לטעון מחדש
 $("q").oninput=renderList;
